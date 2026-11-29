@@ -57,6 +57,14 @@ plugin.wasm            插件程序本体（Wasm 组件）
 }
 ```
 
+这个示例声明 `platform.log`，因为组件会在 `run` 入口调用宿主日志。使用 Rust 和本例的 `paas:plugin` WIT 绑定时，可以在处理输入前写入一条日志。
+
+```rust
+paas::plugin::host::log("info", "SDK lifecycle invoked");
+```
+
+请按组件实际使用的能力填写清单。当前市场会对 `required` 和 `optional` 都为空的后端组件返回 HTTP 400 `capability_declaration_required`。完全不调用宿主能力的组件目前会遇到这个限制。请保留其真实权限声明。
+
 ### 1.2 每个字段是什么意思、有什么规矩
 
 | 字段 | 填什么 | 规矩（违反会被拒绝） |
@@ -144,7 +152,34 @@ Get-FileHash example.paasplugin -Algorithm SHA256
 
 包内路径的规矩：只允许**普通的相对路径文件**。绝对路径（`/tmp/...`）、`..`、重复的同名成员、符号链接、硬链接、目录条目都会被拒绝。所以打包命令里**只写文件名、不要写文件夹**，就天然合规。
 
-当前上传入口只接收后端插件包：不要放 `ui/` 开头的任何文件（包括 `ui/asset-manifest.json`），那是将来前端资源包的预留位，现在放了会收到 `package_kind_unsupported`。
+### 随后端组件附带页面文件
+
+如果组件需要随包交付页面，可以把 `ui/index.html` 和 `ui/asset-manifest.json` 放入私有归档。插件市场按原字节保存并核对这些文件。页面加载和独立 `ui-iframe` 插件有各自的运行要求。
+
+保存好 `ui/index.html` 后，将下面的脚本保存为 `make-ui-manifest.py`，从插件根目录运行 `python make-ui-manifest.py`。它读取当前插件的 ID 和版本，按 HTML 文件的实际字节计算摘要和大小。
+
+```python
+import hashlib
+import json
+from pathlib import Path
+
+manifest = json.loads(Path("plugin-manifest.json").read_text(encoding="utf-8"))
+html = Path("ui/index.html").read_bytes()
+assets = {
+    "schema_version": "plugin-artifact-manifest.v1",
+    "plugin_id": manifest["plugin_id"], "version": manifest["version"],
+    "entry": "index.html",
+    "files": [{"path": "index.html", "size_bytes": len(html),
+               "digest": "sha256:" + hashlib.sha256(html).hexdigest()}],
+}
+Path("ui/asset-manifest.json").write_text(json.dumps(assets), encoding="utf-8")
+```
+
+打包时逐个列出文件。如果资源清单和 HTML 内容不一致，上传会返回 HTTP 400 `ui_file_digest_mismatch`。
+
+```sh
+tar --format=ustar -czf example.paasplugin plugin-manifest.json plugin.wasm ui/asset-manifest.json ui/index.html
+```
 
 ## 4. 三种指纹分别是什么、拿来干什么
 
@@ -310,6 +345,12 @@ python3 paasplugin-sign.py sign example.paasplugin author-key-1
 tar -czf example-signed.paasplugin plugin-manifest.json plugin.wasm signature.json
 ```
 
+如果签名时的包还包含第 3 节的两个页面文件，请用下面的命令保留它们。
+
+```sh
+tar --format=ustar -czf example-signed.paasplugin plugin-manifest.json plugin.wasm ui/asset-manifest.json ui/index.html signature.json
+```
+
 注意：加进 `signature.json` 再打包，`package_digest` 会变（整包字节变了），但 `content_digest` 不变（规则明确排除 `signature.json`），所以第二步算出的签名依然有效——这正是设计意图。
 
 ### 5.5 签名之后会看到什么
@@ -324,7 +365,7 @@ tar -czf example-signed.paasplugin plugin-manifest.json plugin.wasm signature.js
 - [ ] `plugin_id` 以 `plg_` 开头且只有小写字母/数字/下划线
 - [ ] `version` 是三段数字（要发新内容时已递增）
 - [ ] `plugin.wasm` 的前 8 个字节与第 1.3 节的组件文件头一致
-- [ ] 包里只有 `plugin-manifest.json`、`plugin.wasm`、可选的 `signature.json`，没有 `ui/`、没有文件夹、没有链接
+- [ ] 包含清单和 Wasm 组件。可选页面文件逐一列在 `ui/asset-manifest.json` 中，签名时已覆盖这些文件，归档只含普通文件
 - [ ] 各项大小都在第 3 节的限制内
 - [ ] 保留了第一次打包生成的那个 `.paasplugin` 文件（重试上传要用它）
 
