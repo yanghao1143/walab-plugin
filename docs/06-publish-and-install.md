@@ -7,11 +7,11 @@
 | 要件 | 说明 |
 |---|---|
 | 一个 `.paasplugin` 文件 | 按[打包与签名](05-packaging-and-signing.md)第 2 节生成 |
-| 平台账号 | 在 `https://developer.walab.ai` 注册并**能登录** |
+| 平台账号 | 能登录目标企业的插件市场 |
 | 企业管理员的身份 | 上传要求企业管理员权限，见下 |
 | 目标企业和站点 | 登录后进入你要保存插件的**那个企业**（顶部可以切换组织/企业） |
 
-**怎么确认自己是企业管理员？** 用你的账号登录 `https://developer.walab.ai`，能看到该企业的管理功能入口即是；拿不准就先试一次上传——普通用户会收到 `403 tenant_admin_required`，此时换管理员账号，或找你的企业管理员。
+**怎么确认自己是企业管理员？** 请在目标企业核对账号角色。上传返回 `403 tenant_admin_required` 时，需要该企业的管理员操作。
 
 ## 2. 在插件市场添加插件
 
@@ -33,7 +33,7 @@
 接口（正式入口，经平台网关）：
 
 ```http
-POST https://developer.walab.ai/api-gateway/plugin-registry/v1/market/packages
+POST /api-gateway/plugin-registry/v1/market/packages
 Content-Type: multipart/form-data; boundary=<客户端自动生成>
 ```
 
@@ -42,14 +42,16 @@ Content-Type: multipart/form-data; boundary=<客户端自动生成>
 | 字段 | 是否必需 | 填什么 |
 |---|---|---|
 | `plug` | 必需 | 你的 `.paasplugin` 文件，**只能出现一次** |
-| `visibility` | 可选 | 固定填 `private`（不填默认也是 `private`；市场上架审核开放前，`market` 会被拒绝） |
+| `visibility` | 可选 | 私有导入使用 `private`，省略时默认也是 `private` |
 
 ### 3.1 用 curl 的完整写法
+
+将 `WALAB_ORIGIN` 设为你登录插件市场时所用的网址，只含 `https://` 和主机名。将 `WALAB_ACCESS_TOKEN` 设为当前企业授权的访问令牌。
 
 macOS / Linux：
 
 ```sh
-curl -X POST "https://developer.walab.ai/api-gateway/plugin-registry/v1/market/packages" \
+curl -X POST "$WALAB_ORIGIN/api-gateway/plugin-registry/v1/market/packages" \
   -H "Authorization: Bearer $WALAB_ACCESS_TOKEN" \
   -F "plug=@example.paasplugin" \
   -F "visibility=private"
@@ -58,13 +60,13 @@ curl -X POST "https://developer.walab.ai/api-gateway/plugin-registry/v1/market/p
 Windows PowerShell（注意 PowerShell 5.1 的 `curl` 是 `Invoke-WebRequest` 的别名，先换用 `curl.exe`）：
 
 ```powershell
-curl.exe -X POST "https://developer.walab.ai/api-gateway/plugin-registry/v1/market/packages" `
+curl.exe -X POST "$env:WALAB_ORIGIN/api-gateway/plugin-registry/v1/market/packages" `
   -H "Authorization: Bearer $env:WALAB_ACCESS_TOKEN" `
   -F "plug=@example.paasplugin" `
   -F "visibility=private"
 ```
 
-网页会使用当前登录会话。如果调用 API，请使用目标企业授权的访问令牌。上面的两条命令分别从当前 shell 的环境变量读取令牌。
+在网页操作时，插件市场会使用当前登录会话。
 
 ### 3.2 从仓库导入与预检
 
@@ -127,18 +129,19 @@ Content-Type: application/json
 | 400 | `install_spec.commit_not_full` | 打开包含插件包的那次仓库提交，复制完整的 40 位 SHA。 |
 | 400 | `artifact_digest_mismatch` | 对该提交中的整个 `.paasplugin` 重新计算 SHA-256，并和作者提供的值核对。 |
 | 400 | `plug_missing` / `multipart_invalid` | 表单里没有文件或格式不对：字段名必须是 `plug`，只出现一次，用 `-F "plug=@文件"` 的写法 |
-| 400 | `visibility_unsupported` | `visibility` 只能是 `private`；上架审核开放前不支持 `market` |
+| 400 | `visibility_unsupported` | 这个导入入口只接收 `private`，可以省略 `visibility` |
 | 400 | `package_not_gzip_tar` | 这不是 gzip 的 tar 包：确认扩展名背后真的是 `.tar.gz`（打包命令见第 5 章第 2 节） |
 | 400 | `member_path_unsafe` / `duplicate_member` | 包里有绝对路径、`..`、链接、目录或重复成员：重新打包时**只写文件名** |
 | 400 | `package_kind_unsupported` | 包里有 `ui/` 文件，或清单 `plugin_type`/`runtime.kind` 不是后端 Wasm 组件 |
 | 400 | `manifest_invalid` | 清单不合规矩：对照第 5 章 1.2 的字段表逐项检查（最常见：多余逗号、中文引号、自造字段、`plugin_id` 大写） |
-| 400 | `wasm_missing` / `wasm_not_component` | 没有 `plugin.wasm`，或它不是 Wasm 组件：用第 5 章 1.3 的方法看第 8 个字节 |
+| 400 | `wasm_missing` / `wasm_not_component` | 核对包内的 `plugin.wasm`，按第 5 章 1.3 检查完整的 8 字节组件文件头 |
 | 400 | `signature_invalid` / `signature_content_mismatch` | 签名信封格式错误或和内容对不上：重跑签名脚本、确认用的是定稿后的包 |
+| 400 | `accept_permissions_required` | 请先核对预检列出的权限。愿意授予时在安装页明确确认，再发起安装。 |
 | 403 | `tenant_admin_required` | 当前身份不是该企业的管理员：换管理员账号或找企业管理员 |
 | 409 | `package_version_conflict` | 同一版本已存在不同内容：用原文件重试，或递增版本号 |
 | 413 | `package_too_large` / `member_too_large` / `unpacked_too_large` | 超出第 5 章第 3 节的大小限制：裁剪资源或拆分功能 |
 | 415 | `unsupported_media_type` | 请求体不是 multipart：不要手写 JSON 上传，用 `-F` |
-| 503 | `network_review_store_unavailable` | 白名单记录暂不可用。保留导入回执和本次 `request_id`，稍后从这个包继续登记。 |
+| 503 | `network_review_store_unavailable` | 暂时无法读取外网声明或审核记录。保留 `package_id` 和本次 `request_id`，稍后在同一企业和站点重试登记或发起安装。 |
 | 424 | `package_store_unavailable` | 平台暂存依赖暂不可用：稍等几分钟重试；仍失败就带着 `request_id` 找平台 |
 
 **自查两轮还没头绪时再求助**，求助时提供四样东西：请求的接口路径、HTTP 状态码、`code`、`request_id`。**永远不要**把会话 Cookie、密码或令牌发给任何人（包括平台工作人员——他们不需要这些就能凭 `request_id` 查到请求）。
