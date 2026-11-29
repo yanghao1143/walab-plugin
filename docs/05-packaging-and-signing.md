@@ -136,9 +136,9 @@ Get-FileHash example.paasplugin -Algorithm SHA256
 | 整个压缩包大小 | ≤ 32 MiB | `package_too_large` |
 | 单个文件大小 | ≤ 16 MiB | `member_too_large` |
 | 解压后所有文件加起来 | ≤ 48 MiB | `unpacked_too_large` |
-| 文件个数 | ≤ 512 个 | 见错误表 |
-| `plugin-manifest.json` 大小 | ≤ 256 KiB | `manifest_invalid` |
-| `signature.json` 大小 | ≤ 16 KiB | 见错误表 |
+| 文件个数 | ≤ 512 个 | `too_many_members` |
+| `plugin-manifest.json` 大小 | ≤ 256 KiB | `member_too_large` |
+| `signature.json` 大小 | ≤ 16 KiB | `member_too_large` |
 
 查大小：macOS/Linux 用 `ls -l`，Windows 用 `Get-Item <文件> | Select-Object Length`（单位字节，32 MiB = 33554432）。
 
@@ -154,7 +154,7 @@ Get-FileHash example.paasplugin -Algorithm SHA256
 | `artifact_digest` | 只对 `plugin.wasm` 的字节 | 单独标识后端组件，运行时校验的就是它 |
 | `content_digest` | 包内（除 `signature.json` 外）每个文件的指纹清单，再整体算一次指纹 | 把签名和包内容绑定在一起 |
 
-`package_digest` 和 `artifact_digest` 通常**不相等**：前者覆盖整个压缩包（含清单），后者只覆盖 `plugin.wasm`。平台响应里会同时给你这两个值。
+上传回执的 `package_digest` 对应整个压缩包。在 `files` 里找到 `path` 为 `plugin.wasm` 的一项，其 `digest` 对应组件本身。按 `package_id` 预检时，这个组件摘要会出现在 `package.artifact_digest`。
 
 `content_digest` 的计算规则（第 5 节的脚本会替你做，这里写给想核对的人）：
 

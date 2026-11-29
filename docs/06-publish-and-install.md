@@ -131,11 +131,11 @@ Content-Type: application/json
 | 400 | `plug_missing` / `multipart_invalid` | 表单里没有文件或格式不对：字段名必须是 `plug`，只出现一次，用 `-F "plug=@文件"` 的写法 |
 | 400 | `visibility_unsupported` | 这个导入入口只接收 `private`，可以省略 `visibility` |
 | 400 | `package_not_gzip_tar` | 这不是 gzip 的 tar 包：确认扩展名背后真的是 `.tar.gz`（打包命令见第 5 章第 2 节） |
-| 400 | `member_path_unsafe` / `duplicate_member` | 包里有绝对路径、`..`、链接、目录或重复成员：重新打包时**只写文件名** |
+| 400 | `member_path_unsafe` / `duplicate_member` / `member_not_regular_file` | 检查归档中是否有绝对路径、`..`、重复成员、链接或目录条目。重新打包时只列普通文件。 |
 | 400 | `package_kind_unsupported` | 包里有 `ui/` 文件，或清单 `plugin_type`/`runtime.kind` 不是后端 Wasm 组件 |
 | 400 | `manifest_invalid` | 清单不合规矩：对照第 5 章 1.2 的字段表逐项检查（最常见：多余逗号、中文引号、自造字段、`plugin_id` 大写） |
 | 400 | `wasm_missing` / `wasm_not_component` | 核对包内的 `plugin.wasm`，按第 5 章 1.3 检查完整的 8 字节组件文件头 |
-| 400 | `signature_invalid` / `signature_content_mismatch` | 签名信封格式错误或和内容对不上：重跑签名脚本、确认用的是定稿后的包 |
+| 400 | `signature_invalid` / `signature_content_mismatch` | 核对信封格式、内容摘要和登记的作者公钥。如果签名与已登记的公钥不匹配，请用对应私钥对定稿内容重新签名 |
 | 400 | `accept_permissions_required` | 请先核对预检列出的权限。愿意授予时在安装页明确确认，再发起安装。 |
 | 403 | `tenant_admin_required` | 当前身份不是该企业的管理员：换管理员账号或找企业管理员 |
 | 409 | `package_version_conflict` | 同一版本已存在不同内容：用原文件重试，或递增版本号 |
