@@ -4,7 +4,7 @@
 
 写给你的前提只有一个：会打开命令行、会复制粘贴。每个概念第一次出现时都会先用大白话解释；每条命令都给出可直接复制的完整版本。如果某一节暂时用不上（比如签名），可以先跳过，先完成第一次上传，再回来补。
 
-> 对照说明：本章描述的是**当前已经上线**的平台行为。按地址安装、安装前预检、启停/升级/回滚/卸载、作者注册和上架审核会在后续版本提供，上线后本章会同步更新，并在每一节写明对应的接口和版本。
+> 本章以开发者自行构建的后端 Wasm 组件为例。打包后可以从固定的 GitHub、Gitee 提交导入，或在插件市场拖入本地文件。
 
 ## 0. 先弄懂四个概念
 
@@ -57,6 +57,14 @@ plugin.wasm            插件程序本体（Wasm 组件）
 }
 ```
 
+这个示例声明 `platform.log`，因为组件会在 `run` 入口调用宿主日志。使用 Rust 和本例的 `paas:plugin` WIT 绑定时，可以在处理输入前写入一条日志。
+
+```rust
+paas::plugin::host::log("info", "SDK lifecycle invoked");
+```
+
+请按组件实际使用的能力填写清单。当前市场会对 `required` 和 `optional` 都为空的后端组件返回 HTTP 400 `capability_declaration_required`。完全不调用宿主能力的组件目前会遇到这个限制。请保留其真实权限声明。
+
 ### 1.2 每个字段是什么意思、有什么规矩
 
 | 字段 | 填什么 | 规矩（违反会被拒绝） |
@@ -77,33 +85,34 @@ plugin.wasm            插件程序本体（Wasm 组件）
 两个容易踩的坑：
 
 - JSON 里**不要出现多余的逗号**、不要把双引号写成中文引号；除菜单字段外**不允许 `null`**。
-- 清单里不许出现没有列在上表之外的自造字段，写了会被拒绝（平台按封闭清单校验）。
+- 上表列出这个示例用到的字段。填写其他字段时，请对照插件清单的 schema。
 
-### 1.3 怎么确认 `plugin.wasm` 是"组件"而不是"普通模块"
+### 1.3 检查 `plugin.wasm` 的文件头
 
-用文件头 8 个字节判断。组件的第 8 个字节是 `01`，普通模块是 `00`。
+读取前 8 个字节，核对组件格式。
 
 macOS / Linux：
 
 ```sh
-head -c 8 plugin.wasm | xxd
+od -An -tx1 -N8 plugin.wasm
 ```
 
 Windows PowerShell：
 
 ```powershell
-Format-Hex -Path plugin.wasm -Count 8
+$reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead((Resolve-Path -LiteralPath .\plugin.wasm).Path))
+try { [BitConverter]::ToString($reader.ReadBytes(8)).Replace('-', ' ') } finally { $reader.Dispose() }
 ```
 
-正确的话开头 8 个字节是：
+WASI P2 组件的文件头如下，十六进制字母的大小写都可以。
 
 ```text
 00 61 73 6d 0d 00 01 00
 ```
 
-如果第 8 个字节（最后的 `01`）是 `00`，说明你构建成了普通 Wasm 模块，请回到第 2 章按"组件"目标重新构建，上传这个文件会被拒绝（错误码 `wasm_not_component`）。
+如果读到 `00 61 73 6d 01 00 00 00`，你构建的是普通 Wasm 模块。请按项目的组件目标重新构建，再检查一次文件头。上传普通模块会收到 `wasm_not_component`。
 
-## 2. 打包：三条命令
+## 2. 打包并核对摘要
 
 把 `plugin-manifest.json` 和 `plugin.wasm` 放在同一个文件夹，在**那个文件夹里**执行：
 
@@ -111,8 +120,9 @@ macOS / Linux：
 
 ```sh
 tar -czf example.paasplugin plugin-manifest.json plugin.wasm
-sha256sum example.paasplugin
 ```
+
+在 Linux 上运行 `sha256sum example.paasplugin` 核对摘要。在 macOS 上运行 `shasum -a 256 example.paasplugin`。
 
 Windows PowerShell：
 
@@ -123,7 +133,7 @@ Get-FileHash example.paasplugin -Algorithm SHA256
 
 > Windows 10/11 自带 `tar`，直接用即可；`sha256sum` 在 Git Bash 里可用。
 
-得到的 `example.paasplugin` 就是成品，那一长串十六进制是它的 `package_digest`（整包指纹），上传后可以和平台返回的值对照。
+得到的 `example.paasplugin` 就是成品。将哈希值转成小写并在前面加上 `sha256:`，即可和上传回执中的 `package_digest` 逐字对照。
 
 **重要：同一个版本重试上传时，必须继续用第一次生成的这个文件。** 重新执行 `tar` 可能因为文件时间、压缩参数不同产出不同字节、指纹就变了，平台会当成"同一版本换了内容"拒绝（HTTP 409）。如果内容确实要改，请递增 `version` 再打包。
 
@@ -134,15 +144,42 @@ Get-FileHash example.paasplugin -Algorithm SHA256
 | 整个压缩包大小 | ≤ 32 MiB | `package_too_large` |
 | 单个文件大小 | ≤ 16 MiB | `member_too_large` |
 | 解压后所有文件加起来 | ≤ 48 MiB | `unpacked_too_large` |
-| 文件个数 | ≤ 512 个 | 见错误表 |
-| `plugin-manifest.json` 大小 | ≤ 256 KiB | `manifest_invalid` |
-| `signature.json` 大小 | ≤ 16 KiB | 见错误表 |
+| 文件个数 | ≤ 512 个 | `too_many_members` |
+| `plugin-manifest.json` 大小 | ≤ 256 KiB | `member_too_large` |
+| `signature.json` 大小 | ≤ 16 KiB | `member_too_large` |
 
 查大小：macOS/Linux 用 `ls -l`，Windows 用 `Get-Item <文件> | Select-Object Length`（单位字节，32 MiB = 33554432）。
 
 包内路径的规矩：只允许**普通的相对路径文件**。绝对路径（`/tmp/...`）、`..`、重复的同名成员、符号链接、硬链接、目录条目都会被拒绝。所以打包命令里**只写文件名、不要写文件夹**，就天然合规。
 
-当前上传入口只接收后端插件包：不要放 `ui/` 开头的任何文件（包括 `ui/asset-manifest.json`），那是将来前端资源包的预留位，现在放了会收到 `package_kind_unsupported`。
+### 随后端组件附带页面文件
+
+如果组件需要随包交付页面，可以把 `ui/index.html` 和 `ui/asset-manifest.json` 放入私有归档。插件市场按原字节保存并核对这些文件。页面加载和独立 `ui-iframe` 插件有各自的运行要求。
+
+保存好 `ui/index.html` 后，将下面的脚本保存为 `make-ui-manifest.py`，从插件根目录运行 `python make-ui-manifest.py`。它读取当前插件的 ID 和版本，按 HTML 文件的实际字节计算摘要和大小。
+
+```python
+import hashlib
+import json
+from pathlib import Path
+
+manifest = json.loads(Path("plugin-manifest.json").read_text(encoding="utf-8"))
+html = Path("ui/index.html").read_bytes()
+assets = {
+    "schema_version": "plugin-artifact-manifest.v1",
+    "plugin_id": manifest["plugin_id"], "version": manifest["version"],
+    "entry": "index.html",
+    "files": [{"path": "index.html", "size_bytes": len(html),
+               "digest": "sha256:" + hashlib.sha256(html).hexdigest()}],
+}
+Path("ui/asset-manifest.json").write_text(json.dumps(assets), encoding="utf-8")
+```
+
+打包时逐个列出文件。如果资源清单和 HTML 内容不一致，上传会返回 HTTP 400 `ui_file_digest_mismatch`。
+
+```sh
+tar --format=ustar -czf example.paasplugin plugin-manifest.json plugin.wasm ui/asset-manifest.json ui/index.html
+```
 
 ## 4. 三种指纹分别是什么、拿来干什么
 
@@ -152,7 +189,7 @@ Get-FileHash example.paasplugin -Algorithm SHA256
 | `artifact_digest` | 只对 `plugin.wasm` 的字节 | 单独标识后端组件，运行时校验的就是它 |
 | `content_digest` | 包内（除 `signature.json` 外）每个文件的指纹清单，再整体算一次指纹 | 把签名和包内容绑定在一起 |
 
-`package_digest` 和 `artifact_digest` 通常**不相等**：前者覆盖整个压缩包（含清单），后者只覆盖 `plugin.wasm`。平台响应里会同时给你这两个值。
+上传回执的 `package_digest` 对应整个压缩包。在 `files` 里找到 `path` 为 `plugin.wasm` 的一项，其 `digest` 对应组件本身。按 `package_id` 预检时，这个组件摘要会出现在 `package.artifact_digest`。
 
 `content_digest` 的计算规则（第 5 节的脚本会替你做，这里写给想核对的人）：
 
@@ -163,7 +200,7 @@ Get-FileHash example.paasplugin -Algorithm SHA256
 
 ## 5. 签名：从生成密钥到产出 signature.json
 
-> 这一节可以整个跳过：当前版本**无签名的包也能上传**，响应里显示 `absent`。签名是"可信作者"体系的一部分（作者注册、公钥登记、上架审核在后续版本上线），想先把流程跑通的可以等平台开放作者注册后再来补签。
+> 可以先上传无签名包来验证打包和私有导入，回执中的 `signature.state` 为 `absent`。需要验证作者身份时，先确认清单的 `vendor_id` 与登记公钥的作者标识一致，再给最终内容签名。
 
 ### 5.1 白话解释
 
@@ -214,17 +251,18 @@ def keygen():
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption(),
     )
-    with open(KEY_FILE, "wb") as f:
+    with open(KEY_FILE, "xb") as f:
         f.write(pem)
     raw = key.public_key().public_bytes(
         serialization.Encoding.Raw, serialization.PublicFormat.Raw
     )
-    with open(PUB_FILE, "wb") as f:
-        f.write(raw)
+    public_b64 = base64.b64encode(raw).decode("ascii")
+    with open(PUB_FILE, "w", encoding="ascii") as f:
+        f.write(public_b64 + "\n")
     print(f"私钥已写入 {KEY_FILE}（保密！绝不外发、绝不提交到 git 仓库）")
     print(f"公钥已写入 {PUB_FILE}")
-    print("公钥 base64（将来登记到平台时用这一串）:")
-    print(base64.b64encode(raw).decode())
+    print("登记公钥时使用下面这行 Base64 文本：")
+    print(public_b64)
 
 
 def members_of(path):
@@ -282,7 +320,7 @@ if __name__ == "__main__":
 python3 paasplugin-sign.py keygen
 ```
 
-会生成 `author-private-key.pem`（私钥，保密）和 `author-public-key.b64`（公钥）。终端打印的那串 base64 就是你的公钥，抄下来——将来平台开放"作者公钥登记"时要用它。
+生成的 `author-private-key.pem` 由作者保管。在目标企业和站点，以已认证作者的身份向 `POST /api-gateway/plugin-registry/v1/market/signing-keys` 登记公钥。`public_key_b64` 使用 `author-public-key.b64` 文件中的一行文本，`algorithm` 填 `ed25519`，`valid_from` 和 `valid_until` 使用带时区的时间。把回执的 `key.author_id` 填入清单的 `vendor_id`，签名时使用同一个 `key_id`。修改清单后，先按第 2 节重打未签名包。
 
 **第二步：对未签名的包签名**
 
@@ -307,11 +345,17 @@ python3 paasplugin-sign.py sign example.paasplugin author-key-1
 tar -czf example-signed.paasplugin plugin-manifest.json plugin.wasm signature.json
 ```
 
+如果签名时的包还包含第 3 节的两个页面文件，请用下面的命令保留它们。
+
+```sh
+tar --format=ustar -czf example-signed.paasplugin plugin-manifest.json plugin.wasm ui/asset-manifest.json ui/index.html signature.json
+```
+
 注意：加进 `signature.json` 再打包，`package_digest` 会变（整包字节变了），但 `content_digest` 不变（规则明确排除 `signature.json`），所以第二步算出的签名依然有效——这正是设计意图。
 
 ### 5.5 签名之后会看到什么
 
-平台开放作者注册和公钥登记**之前**，带签名的包上传后 `signature.state` 会是 `present_unverified`——意思只是"检测到了格式正确的签名，但还没法验证它可信"，不是签名错了，也不是被处罚。开放之后：签名对得上登记公钥的包会显示 `verified`；对不上会给出具体原因（比如 `signing_key_unknown`、`signature_invalid`）。这些状态值的含义见[发布与安装](06-publish-and-install.md)。
+在上传回执或「预检插件包」中查看 `signature.state`。签名通过有效的登记公钥校验后显示 `verified`。如果显示 `present_unverified`，请查看 `signature.reason`。例如，`signing_key_unknown` 表示在当前企业和站点内，平台没有查到与清单 `vendor_id` 和签名 `key_id` 对应的公钥。先向作者核对这两个标识和公钥登记记录。
 
 ## 6. 上传前自查清单
 
@@ -320,8 +364,8 @@ tar -czf example-signed.paasplugin plugin-manifest.json plugin.wasm signature.js
 - [ ] `plugin-manifest.json` 能被 JSON 解析（无多余逗号、无中文引号、无 `null`）
 - [ ] `plugin_id` 以 `plg_` 开头且只有小写字母/数字/下划线
 - [ ] `version` 是三段数字（要发新内容时已递增）
-- [ ] `plugin.wasm` 开头第 8 个字节是 `01`（是组件）
-- [ ] 包里只有 `plugin-manifest.json`、`plugin.wasm`、可选的 `signature.json`，没有 `ui/`、没有文件夹、没有链接
+- [ ] `plugin.wasm` 的前 8 个字节与第 1.3 节的组件文件头一致
+- [ ] 包含清单和 Wasm 组件。可选页面文件逐一列在 `ui/asset-manifest.json` 中，签名时已覆盖这些文件，归档只含普通文件
 - [ ] 各项大小都在第 3 节的限制内
 - [ ] 保留了第一次打包生成的那个 `.paasplugin` 文件（重试上传要用它）
 
