@@ -1,0 +1,16 @@
+# 构建产物
+dist/
+target/
+**target/
+
+# 签名密钥 —— 永远不提交
+author-private-key.b64
+author-public-key.b64
+
+# Python
+__pycache__/
+*.pyc
+
+# 系统垃圾
+.DS_Store
+Thumbs.db

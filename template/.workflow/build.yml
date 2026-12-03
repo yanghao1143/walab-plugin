@@ -1,0 +1,57 @@
+# Gitee Go 流水线:tag 推送时构建 `.paasplugin` 并归档为流水线产物。
+#
+# Gitee Go 没有"release asset"等价物;下载走流水线详情页的" artifact 下载"。
+# 对安装方来说等价物是:
+#   1. 流水线页面下载 zip;
+#   2. 解压出 `<id>-<ver>.paasplugin`;
+#   3. 上传到一个**能永久访问**的位置(自己的对象存储 / 另一个 git 仓库的 raw 链接);
+#   4. 用那个直链去插件市场"按地址安装"。
+#
+# 如果这两个额外步骤不能接受,直接用 GitHub Actions 那条路径。
+#
+# 触发:Gitee 推送 tag `v*`。
+# 文件位置:Gitee Go 默认读取 `.workflow/` 下任意 `.yml`。
+# 参考:https://gitee.com/help/articles/4356
+
+name: build-plugin
+displayName: 构建 .paasplugin
+
+triggers:
+  push:
+    - matchType: PRECISE
+      branch: master
+  tag:
+    - matchType: REGEX
+      branch: v.*
+
+stages:
+  - name: build
+    displayName: 编译打包
+    jobs:
+      - name: build-plugin
+        displayName: wasm 编译 + 打包
+        runs-on: ubuntu-latest
+        steps:
+          - name: Checkout
+            uses: checkout@v1
+
+          - name: Setup Rust
+            run: |
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.98.0 --target wasm32-wasip2 --profile minimal
+              echo "$HOME/.cargo/bin" >> "$GITHUB_PATH" 2>/dev/null || true
+              export PATH="$HOME/.cargo/bin:$PATH"
+              rustc --version
+
+          - name: Setup Python cryptography
+            run: pip3 install cryptography
+
+          - name: Build plugin component + package
+            run: |
+              export PATH="$HOME/.cargo/bin:$PATH"
+              bash scripts/build-plugin.sh --version "${GITEA_TAG#v}"
+
+          - name: Upload artifact
+            uses: artifact-upload@v1
+            with:
+              name: paasplugin
+              path: dist/*.paasplugin

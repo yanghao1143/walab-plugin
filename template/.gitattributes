@@ -1,0 +1,7 @@
+# 强制全部文本文件 LF,避免 Windows 贡献者 autocrlf 把 shell/python 脚本弄坏。
+# CI(linux)对 shebang 行尾的 \r 零容忍。
+* text=auto eol=lf
+
+# 二进制不转
+*.wasm binary
+*.paasplugin binary
