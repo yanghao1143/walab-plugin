@@ -573,7 +573,23 @@ A：包没签名。看第 8 步。
 A：同一个 `plugin_id@version` 已经传过内容不同的包。版本号 +1 重新发，别删 tag 重发。
 
 **Q：用 Gitee 不用 GitHub 行不行？**
-A：行。模板附了 `.workflow/build.yml`（Gitee Go 配置）。推到 Gitee 后在仓库 **流水线 → 新建流水线** 里选这个文件。注意 Gitee Go 没有 release asset，产物要从流水线下载后自己传到公开直链（对象存储或另一个仓的 raw），再用那个直链 + commit 安装。如果嫌麻烦，用 GitHub 路径。
+A：行。模板附了 `.workflow/build.yml`（Gitee Go 配置）。推到 Gitee 后在仓库 **流水线 → 新建流水线** 里选这个文件，推 `v*` tag 触发。
+
+**Gitee 路径的签名配置**（和 GitHub 一样推荐做）：
+
+1. 本地生成密钥对（只做一次）：
+   ```bash
+   pip install cryptography
+   python scripts/paasplugin.py keygen
+   ```
+   得到 `author-private-key.b64`（私钥）和 `author-public-key.b64`（公钥）。
+2. 打开 Gitee 仓库页面 → **管理** → 左侧 **流水线密钥**（或"设置 → CI/CD → 密钥"）→ **新建密钥**：
+   - 名称：`PLUGIN_SIGNING_KEY_B64`（一字不差）
+   - 值：粘贴 `author-private-key.b64` 文件里的整串内容
+3. 公钥登记到 WALAB 平台"作者中心"。
+4. 之后推 tag，流水线检测到密钥就会自动产出**带签名**的包；没配置就产无签名包（安装时会被拒，报 `signature_absent`）。
+
+**Gitee 特有的注意**：Gitee Go 没有 release asset，产物要从流水线下载后自己传到公开直链（对象存储或另一个仓的 raw），再用那个直链 + commit 安装。如果嫌麻烦，用 GitHub 路径（产物自动挂到 Release，直链直接用）。
 
 ---
 

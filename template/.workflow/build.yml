@@ -45,10 +45,24 @@ stages:
           - name: Setup Python cryptography
             run: pip3 install cryptography
 
+          # 可选:仓库 设置 → 流水线密钥 里配了 PLUGIN_SIGNING_KEY_B64 就启用签名。
+          # 密钥文件只存在于此 step 的构建容器里,流水线结束即销毁。
+          # 未配置时产无签名包(平台默认拒绝安装,报 signature_absent)。
           - name: Build plugin component + package
+            env:
+              PLUGIN_SIGNING_KEY_B64: ${{ secrets.PLUGIN_SIGNING_KEY_B64 }}
             run: |
               export PATH="$HOME/.cargo/bin:$PATH"
-              bash scripts/build-plugin.sh --version "${GITEA_TAG#v}"
+              if [ -n "$PLUGIN_SIGNING_KEY_B64" ]; then
+                echo "$PLUGIN_SIGNING_KEY_B64" | tr -d ' \r\n' | base64 -d > author-private-key.b64 2>/dev/null || \
+                  echo "$PLUGIN_SIGNING_KEY_B64" > author-private-key.b64
+                # 上面两行兼容"粘贴 base64 原文"和"粘贴 base64 再 base64 了一次"两种习惯
+                echo "✍️  检测到签名密钥,本次产出带签名的包"
+                bash scripts/build-plugin.sh --sign author-key-1 --version "${GITEA_TAG#v}"
+              else
+                echo "⏭️  未配置 PLUGIN_SIGNING_KEY_B64,产出无签名包"
+                bash scripts/build-plugin.sh --version "${GITEA_TAG#v}"
+              fi
 
           - name: Upload artifact
             uses: artifact-upload@v1
