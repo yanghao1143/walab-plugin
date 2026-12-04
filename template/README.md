@@ -406,20 +406,105 @@ bash scripts/build-plugin.sh --sign author-key-1 --version 0.1.0
 
 ---
 
-## 第 9 步：以后每次改插件怎么发新版（重要！）
+## 第 9 步：以后每次改插件怎么发新版（重要！最容易做错的一步）
 
-> ⚠️ **版本号是不可变的**：同一个 `plugin_id` + `version` 平台只接收一次。内容哪怕改了一个字节，也必须**递增版本号**重新发，**不能删了 tag 重发**。
+先搞懂四个名词，后面才不会晕：
 
-每次改完代码发新版的流程：
+| 名词 | 是什么 | 在哪儿看到 |
+|---|---|---|
+| **代码（main 分支）** | 你仓库里当前的文件内容 | 仓库首页的文件列表 |
+| **tag（标签）** | 给某一时刻的代码拍快照，贴个名字，比如 `v0.1.1`。**tag 就是版本号** | 仓库首页文件列表上方 "main" 分支按钮旁边的 tag 计数 |
+| **Release（发行版）** | GitHub 网页上展示某个 tag 的页面，可以挂附件 | 仓库首页右边栏 "Releases" |
+| **机器人（Actions）** | 一看到新 tag 出现就自动编译，把 `.paasplugin` 挂到对应 Release 页上 | 仓库顶部 "Actions" 选项卡 |
 
-1. 改代码，commit。
-2. **把 tag 版本号 +1**：比如上次是 `v0.1.0`，这次就 `v0.1.1`。
-   - 有 git：`git tag v0.1.1 && git push origin v0.1.1`
-   - 纯网页：Releases → Create a new release → 新 tag 填 `v0.1.1`
-3. 等 Actions 跑完，拿到新直链（注意链接里的版本号变了）。
-4. 到插件市场用新直链 + 新 commit 安装/升级。
+它们的关系：
 
-> 💡 如果你遇到 `409 package_version_conflict` 错误，就是这个原因：同一个 `plugin_id@version` 已经传过一次内容不同的包了。解决办法就是版本号 +1 重新发。
+```
+你改代码并 Commit（网页编辑保存就算 commit）
+   → 你打了一个新 tag（比如 v0.1.1）
+      → 机器人发现新 tag，自动编译打包（1~3 分钟）
+         → Release v0.1.1 页面多出 .paasplugin 附件
+            → 你复制附件直链 → 去插件市场填直链 + commit hash → 完成
+```
+
+> ⚠️ **铁律：版本号只能用一次。** 同一个 `plugin_id` + `version` 平台只接收一次，内容改了一个字节也必须换**新的、没用过的版本号**。不能删 tag 重发——平台记的是版本号和指纹，删了重发还是 409。
+
+### 场景：你已经发过 v0.1.0，现在改了代码，要发 v0.1.1
+
+#### A. 先确认改动已经 commit 进 main
+
+如果你在网页上改的文件（第 3、4 步），每次点 "Commit changes" 就已经进 main 了，**不用额外操作**。
+如果你在本地用 git 改的，先 `git add -A && git commit -m "改了什么" && git push origin main`。
+
+#### B. 打新 tag —— 两种方法选一种
+
+**方法 1：纯网页（推荐，不用装 git）**
+
+1. 打开你的仓库首页 `https://github.com/你的用户名/你的仓库`。
+2. 看页面**右边栏**（在 About 下面），点 **"Releases"**。
+   - 如果右边栏没有 Releases 区域，直接在网址后面加 `/releases` 访问：`https://github.com/你的用户名/你的仓库/releases`
+3. 点绿色/黑色按钮 **"Draft a new release"**（第一次是 "Create a new release"）。
+4. 在 **"Choose a tag"** 输入框里**输入一个新版本号** `v0.1.1`（注意：必须和上次不一样，数字+1）。
+5. 输入后，输入框**下方会弹出一行**：`+ Create new tag: v0.1.1 on publish` —— **点这一行**。
+   - ⚠️ 这一步是关键！点了它，GitHub 才会在你发布时创建新 tag，机器人才能被触发。
+   - 如果你只是输入了文字但没点那行，tag 不会创建。
+6. **Target** 保持 `main`（默认值，别动）。
+7. **Release title** 填 `v0.1.1`。
+8. 描述（Describe）可以不填。
+9. 拉到底部，点绿色按钮 **"Publish release"**。
+10. 页面跳转到 Release v0.1.1 的详情页。**这一刻 tag 已创建，机器人已被触发。**
+
+**方法 2：有 git（在本地仓库目录的终端里）**
+
+```bash
+git tag v0.1.1
+git push origin v0.1.1
+```
+
+就这两条。打完机器人就开始跑了。
+
+#### C. 等机器人打包
+
+1. 点仓库顶部 **"Actions"** 选项卡。
+2. 第一行应该就是正在跑的 `build-plugin`（🟡 黄点 = 正在跑）。如果列表是空的，说明 tag 没触发成功——回 B 步检查有没有点 "Create new tag" 那行。
+3. 等 1~3 分钟变 ✅ 绿勾。**如果变红 ❌，点进去看红色日志，最常见的两种错：**
+   - `没找到构建产物` → `scripts/build-plugin.sh` 里的 `WASM_SRC` 文件名和 `Cargo.toml` 的 `name` 不一致（回第 3.3 步）
+   - 编译错误 → 你改的 `lib.rs` 有语法错误，按日志行号修
+4. 绿了之后，回到 **Releases**（仓库首页右边栏）→ 点 **v0.1.1**。
+5. 展开 **"Assets"**，里面应该有一个新文件：`plg_xxx-0.1.1.paasplugin`。
+   - ⚠️ 注意核对文件名里的版本号是 **0.1.1** 不是 0.1.0。机器人按 tag 号打包，不会错，但你要确认你进的是 v0.1.1 的 Release 页，不是老的 v0.1.0 页。
+
+#### D. 复制新的直链和 commit hash
+
+1. 在 v0.1.1 的 Release 页，**右键** Assets 里的 `.paasplugin` 文件 → **"复制链接地址"**。
+2. 新直链长这样（**对比旧链接，只有两处变化：tag 名和文件名里的版本号**）：
+   ```
+   旧: https://github.com/你的用户名/仓库/releases/download/v0.1.0/plg_xxx-0.1.0.paasplugin
+   新: https://github.com/你的用户名/仓库/releases/download/v0.1.1/plg_xxx-0.1.1.paasplugin
+   ```
+3. commit hash：回仓库首页，点最新 commit 左边的 7 位短码 → 地址栏最后 40 位复制下来。
+   - 网页法打的 tag 指向的是发布那一刻 main 的最新 commit，所以这 40 位就是对的。
+   - 有 git 的话更稳：`git rev-parse v0.1.1^{}` 输出的才是 tag 真正指向的 commit。
+
+#### E. 到插件市场用新信息安装/升级
+
+1. 打开插件市场 → **按地址安装**（或升级入口）。
+2. 填**新直链**（v0.1.1 的那条）+ **新 commit hash**。
+3. 提交。
+
+#### F. 下次再发改什么？
+
+对照表（假设下次发 v0.1.2）：
+
+| 地方 | 上次 | 这次 | 下次 |
+|---|---|---|---|
+| tag / Release 名 | `v0.1.0` | `v0.1.1` | `v0.1.2` |
+| 直链里的版本号 | `v0.1.0/plg_xxx-0.1.0` | `v0.1.1/plg_xxx-0.1.1` | `v0.1.2/plg_xxx-0.1.2` |
+| commit hash | 各自不同 | 各自不同 | 各自不同 |
+
+**只有版本号数字和 commit hash 变，其他操作一模一样。**
+
+> 💡 遇到 `409 package_version_conflict`：说明你把已经用过的版本号又发了一遍（同 `plugin_id@version` 已有不同内容的包）。数一下你发到几了，版本号再+1 重发。**千万别删 tag 重发同一个号**——没用，还是 409。
 
 ---
 
