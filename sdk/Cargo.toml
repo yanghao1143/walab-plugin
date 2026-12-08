@@ -1,0 +1,54 @@
+[package]
+name = "sdk-rust-wasm-plugin"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+publish = false
+
+[workspace]
+members = ["guest"]
+resolver = "2"
+
+[lib]
+name = "sdk_rust_wasm_plugin"
+path = "src/lib.rs"
+
+# 本地模拟宿主的开发者入口（svc-plugin-registry#15 第9步①）。
+# 这是 SDK 的第一个可执行件：库只交付类型与校验，宿主逻辑收进库，
+# bin 只做参数解析与打印，保持库可被其他工具复用。
+[[bin]]
+name = "paas-plugin-host"
+path = "src/bin/paas_plugin_host.rs"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_yaml = "0.9"
+
+# ── 本地模拟宿主（svc-plugin-registry#15 第9步①）────────────────────────
+# 关键:这些只在**宿主(非 wasm32)目标**编译。插件 guest 也是本 crate 的下游
+# (guest/Cargo.toml path 依赖),它被编成 wasm32-wasip2 —— 若 wasmtime 进通用
+# [dependencies],guest 会被迫在 wasm32 上编译整个 wasmtime 链(拽进需要 clang
+# 的 C 依赖,且根本不该跑在插件里)。宿主逻辑本就只在宿主机跑,用 target cfg
+# 把它和 guest 的编译目标隔开,这才是「宿主/插件」两角色的真实边界。
+# 版本与 svc-plugin-runtime 钉同一组,行为镜像才有意义。
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wasmtime = { version = "=48.0.1", features = [
+    "winch",
+    "pulley",
+    "memory-protection-keys",
+] }
+wasmtime-wasi = "=48.0.1"
+# keyvalue 是 plugin-keyvalue 世界唯一需要的 WASI 扩展;http/tls/config 本地
+# 宿主第一期不模拟(无状态 world plugin 用不到),要用到时按 runtime 同法接入。
+wasmtime-wasi-keyvalue = "=48.0.1"
+# wasmparser 装载前完整校验、wat 兼容 .wat 文本、wit-component 抽 WIT——三者与
+# runtime 的装载管线一一对应。
+wat = "=1.258.0"
+wasmparser = "=0.258.0"
+wit-component = "=0.258.0"
+anyhow = "1"
+serde_json = "1"
+sha2 = "0.10"
+hex = "0.4"
+tokio = { version = "=1.52.3", features = ["rt-multi-thread", "macros"] }
+tracing = "0.1"
