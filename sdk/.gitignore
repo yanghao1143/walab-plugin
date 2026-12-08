@@ -1,0 +1,24 @@
+# 目录型规则全部锚定到仓库根（前导 /），否则裸目录名会匹配任意深度同名
+# 目录，把 vendor/ 里 crate 的合法子目录（cc/src/target、object/src/build、
+# rustversion/build、zstd-sys/zstd/build/cmake、embedded-io/.vscode 等）静默
+# 忽略、不进 git —— CI --offline 构建就会缺文件失败（MR !26 实证，29 个文件）。
+# vendor/ 是必须完整提交的第三方源码，不能被根部产物忽略规则误伤。
+# 参照 svc-plugin-runtime 的 .gitignore（同为大 vendor 离线构建仓）的锚定写法。
+.env
+.env.*
+!.env.example
+/target/
+/guest/target/
+node_modules/
+/dist/
+/build/
+/coverage/
+.DS_Store
+*.log
+*.tmp
+/.idea/
+/.vscode/
+/secrets/
+/customer-data/
+/prod-logs/
+/.kube/

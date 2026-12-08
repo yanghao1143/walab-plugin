@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.local/rust-saas/ui/ui-schema.contract.json",
+  "title": "Repository-local compatible UI Schema contract stub",
+  "description": "Temporary sdk-rust-wasm-plugin fixture for sdk-rust-wasm-plugin#3. The source of truth remains platform-contracts/contracts/ui/ui-schema.contract.json once platform-contracts#18 lands.",
+  "type": "object",
+  "required": ["schema_version", "root", "data", "actions"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "ui.schema.v1" },
+    "title": { "type": "string", "minLength": 1 },
+    "root": { "$ref": "#/$defs/component" },
+    "data": { "type": ["object", "array", "string", "number", "integer", "boolean", "null"] },
+    "actions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/action" }
+    }
+  },
+  "$defs": {
+    "action": {
+      "type": "object",
+      "required": ["id", "capability", "via", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "capability": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]+$" },
+        "via": { "const": "host-proxy" },
+        "payload": { "type": ["object", "array", "string", "number", "integer", "boolean", "null"] },
+        "idempotency_key": { "$ref": "#/$defs/id" }
+      }
+    },
+    "component": {
+      "oneOf": [
+        { "$ref": "#/$defs/input" },
+        { "$ref": "#/$defs/select" },
+        { "$ref": "#/$defs/switch" },
+        { "$ref": "#/$defs/date" },
+        { "$ref": "#/$defs/button" },
+        { "$ref": "#/$defs/table" },
+        { "$ref": "#/$defs/form" }
+      ]
+    },
+    "input": {
+      "type": "object",
+      "required": ["type", "id", "label", "binding", "input_type", "required"],
+      "properties": {
+        "type": { "const": "input" },
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "binding": { "$ref": "#/$defs/binding" },
+        "input_type": { "enum": ["text", "number", "text_area"] },
+        "required": { "type": "boolean" },
+        "placeholder": { "type": "string", "minLength": 1 }
+      }
+    },
+    "select": {
+      "type": "object",
+      "required": ["type", "id", "label", "binding", "options", "required"],
+      "properties": {
+        "type": { "const": "select" },
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "binding": { "$ref": "#/$defs/binding" },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["value", "label"],
+            "properties": {
+              "value": { "type": "string", "minLength": 1 },
+              "label": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "required": { "type": "boolean" }
+      }
+    },
+    "switch": {
+      "type": "object",
+      "required": ["type", "id", "label", "binding"],
+      "properties": {
+        "type": { "const": "switch" },
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "binding": { "$ref": "#/$defs/binding" }
+      }
+    },
+    "date": {
+      "type": "object",
+      "required": ["type", "id", "label", "binding", "required"],
+      "properties": {
+        "type": { "const": "date" },
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "binding": { "$ref": "#/$defs/binding" },
+        "required": { "type": "boolean" }
+      }
+    },
+    "button": {
+      "type": "object",
+      "required": ["type", "id", "label", "action_id", "variant"],
+      "properties": {
+        "type": { "const": "button" },
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "action_id": { "$ref": "#/$defs/id" },
+        "variant": { "enum": ["primary", "secondary", "danger"] }
+      }
+    },
+    "table": {
+      "type": "object",
+      "required": ["type", "id", "label", "binding", "columns"],
+      "properties": {
+        "type": { "const": "table" },
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "binding": { "$ref": "#/$defs/binding" },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "binding"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "label": { "type": "string", "minLength": 1 },
+              "binding": { "$ref": "#/$defs/binding" }
+            }
+          }
+        }
+      }
+    },
+    "form": {
+      "type": "object",
+      "required": ["type", "id", "children"],
+      "properties": {
+        "type": { "const": "form" },
+        "id": { "$ref": "#/$defs/id" },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/component" }
+        }
+      }
+    },
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]+$" },
+    "binding": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" }
+  }
+}

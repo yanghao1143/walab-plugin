@@ -1,0 +1,17 @@
+# Canonical paas.plugin-manifest.v1 shape (paas-contracts#60, LM-G1);
+# fixture-level consumption target for LM-G7 (sdk-rust-wasm-plugin#1).
+manifest_schema_version: paas.plugin-manifest.v1
+plugin_id: plg_deny_default_fixture
+plugin_type: backend-wasm-plugin
+version: 0.1.0
+display_name: Deny Default Fixture
+runtime:
+  kind: wasm-component
+  entry: paas:plugin@0.1.0#plugin.run
+wit_package: paas:plugin@0.1.0
+wit_world: plugin
+capabilities:
+  required:
+    - audit.write.v1
+    - config.read.v1
+  optional: []

@@ -1,0 +1,37 @@
+{
+  "plugin_id": "plg_sdk_lifecycle_demo",
+  "plugin_type": "backend-wasm-plugin",
+  "version": "0.1.0",
+  "display_name": "SDK Lifecycle Demo",
+  "vendor_id": "issue178_sdk_test_vendor",
+  "manifest_schema_version": "paas.plugin-manifest.v1",
+  "manifest_runtime_entry": "paas:plugin@0.1.0#plugin.run",
+  "package_digest": "sha256:7a0a5d2f5518fe985051d7f260828821020ca08096ba50255f36487e4fbdd254",
+  "package_bytes_base64": "eyJtYW5pZmVzdF9zY2hlbWFfdmVyc2lvbiI6InBhYXMucGx1Z2luLW1hbmlmZXN0LnYxIiwicGx1Z2luX2lkIjoicGxnX3Nka19saWZlY3ljbGVfZGVtbyIsInBsdWdpbl90eXBlIjoiYmFja2VuZC13YXNtLXBsdWdpbiIsInZlcnNpb24iOiIwLjEuMCIsImRpc3BsYXlfbmFtZSI6IlNESyBMaWZlY3ljbGUgRGVtbyIsInJ1bnRpbWUiOnsia2luZCI6Indhc20tY29tcG9uZW50IiwiZW50cnkiOiJwYWFzOnBsdWdpbkAwLjEuMCNwbHVnaW4ucnVuIn0sIndpdF9wYWNrYWdlIjoicGFhczpwbHVnaW5AMC4xLjAiLCJ3aXRfd29ybGQiOiJwbHVnaW4iLCJjYXBhYmlsaXRpZXMiOnsicmVxdWlyZWQiOltdLCJvcHRpb25hbCI6W119LCJ2ZW5kb3JfaWQiOiJpc3N1ZTE3OF9zZGtfdGVzdF92ZW5kb3IifQo=",
+  "capabilities": [
+    {
+      "capability_id": "issue178.sdk.lifecycle_demo.ui_schema.read.v1",
+      "capability_type": "ui_schema",
+      "requested_grant": "metadata_read",
+      "minimum_permission": "metadata_read",
+      "minimum_permission_reason": "Read only the demo transient UI schema; no governed host access."
+    }
+  ],
+  "docs": {
+    "api": {
+      "path": "docs/api.md",
+      "title": "SDK Lifecycle Demo run/init API",
+      "version": "0.1.0"
+    },
+    "data_products": [
+      {
+        "product_id": "issue178_sdk_lifecycle_ui_schema",
+        "title": "SDK Lifecycle Demo transient UI schema",
+        "schema_ref": "docs/data-products.md#sdk-lifecycle-ui-schema",
+        "produced_by_capability": "issue178.sdk.lifecycle_demo.ui_schema.read.v1",
+        "access_mode": "metadata_read",
+        "reuse_policy": "metadata_reuse_allowed"
+      }
+    ]
+  }
+}

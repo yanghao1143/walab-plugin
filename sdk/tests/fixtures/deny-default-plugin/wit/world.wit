@@ -1,0 +1,14 @@
+// Guest world fixture aligned with the canonical WIT source
+// (paas-contracts contracts/plugin/v1/plugin.wit, LM-G1) and its guest fixture
+// (paas-contracts tests/fixtures/plugin/v1/world.guest.fixture.wit).
+// `import host;` refers to the host interface defined by the canonical package.
+
+package paas:plugin@0.1.0;
+
+world plugin {
+    import host;
+
+    export run: func(input: list<u8>) -> result<list<u8>, string>;
+
+    export describe: func() -> string;
+}

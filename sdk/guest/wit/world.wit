@@ -1,0 +1,106 @@
+// paas:plugin@0.1.0 —— 平台 Wasm 插件唯一 WIT 真源(paas-contracts#60,LM-G1)。
+//
+// 出处与纪律:
+//   本文件是 `world plugin` 的唯一真源,搬运自 svc-plugin-runtime 的宿主副本
+//   (2026-09-23 重核 @ 28e27c04;2026-10-30 再同步 @ d8999260,新增
+//   lake-summary —— paas-issues#149 切片3 在 runtime 先行落地,本仓回填真源,
+//   除此之外内容一致)。三方消费者各持 fixture 按固定版本消费:
+//   sdk-rust-wasm-plugin、svc-plugin-runtime、svc-plugin-registry。
+//   不兼容变更(改包名/版本、删 import、删 export)无兼容窗口,由
+//   tests/test_plugin_contracts.py 判拒 —— 想改先改判据,判据不接受就直接拒。
+//
+// 弃名判死(2026-09-23 裁决,breaking、无兼容窗口):industrial 命名空间下
+//   的全部 WIT 包名写法判死(具体清单见同目录 README.md;判据在
+//   tests/test_plugin_contracts.py 的 DEAD_NAMES)。依据:在产消费者为零
+//   (web-host manifest 的 wit 文件悬空、SDK 侧只有测试 fixture、
+//   registry 只存字符串),兼容窗口只会把错命名固化成永久债。
+//   本文件正文(含注释)不得出现弃名字面量 —— 判据是子串匹配,注释不豁免。
+
+package paas:plugin@0.1.0;
+
+/// 宿主提供给插件的能力。
+///
+/// **只放 rust-paas 真有实现的东西。** 每个 import 背后都是基座的真实件:
+/// `log` 进 paas-core 的 tracing、`identity` 取自注册进 nacos 的那份服务描述符、
+/// `now-nanos` 是宿主单调时钟、`lake-summary` 是"能力网关权威决策 →
+/// 网关代理 Data Gateway 有界 summary"的整条正式链路(paas-issues#149,
+/// 2026-10-30 随切片 1-3 落地)。
+///
+/// 不写 kv / files / capability / audit 那一类接口 —— 声明了但背后是空壳,
+/// 插件作者会照着 WIT 写代码,然后在运行期拿到一个永远失败的调用。
+/// 世界里少一个 import 随时能加,多一个撒谎的 import 要等出事才发现。
+///
+/// 裁决(2026-09-06):基础 `world plugin` 只放有真实基座实现的受控 import。运行时
+/// `linker_full` 虽已真实实现 `wasi:http`、`wasi:config`、`wasi:keyvalue`、
+/// `wasi:tls`,但它们按授权选择性接入,故意不在基础 `world plugin` 声明,不是遗漏。
+///
+/// 重开(2026-11-17,Owner 在 svc-plugin-registry#15 同意):插件生态对外开放,
+/// 组织之外的作者可按本文件开发并经插件市场安装。原「只对内」的限制取消;
+/// 基础 `world plugin` 的 import 范围、插件只能使用清单里声明的能力、跨企业隔离均不因此放宽。
+/// 市场路由登记见 plugin-market.v1.yaml,该文件为 contract_only,不证明已上线。
+///
+/// 拆世界开放(2026-11-27,Owner + root 在 paas-issues#308 缺口 #3 正式拍板):
+/// 逐字保留无状态基础 `world plugin` 不变,新增 opt-in 的 `world plugin-keyvalue`
+/// 以显式接入受控外部 WASI 接口 `wasi:keyvalue/store@0.2.0-draft`(依赖定义见
+/// `contracts/plugin/v1/deps/keyvalue/store.wit`,由 PG18
+/// `platform_plugin_data.plugin_document` + FORCE RLS 承接)。
+/// 未获 `grants.keyvalue == true` 授权时(含 dev-preview,见
+/// `plugin-runtime-dev-preview-invoke.v1.yaml` 的 `forbidden_dependencies: [lake, pg_keyvalue, ...]`),
+/// 运行时在链接期按名拒斥 `world plugin-keyvalue` 组件。
+/// 注:Slice 3.1 开放 WIT/本体/Runtime 契约;DEV 已安装插件在线授 `grants.keyvalue=true`
+/// 须待 Slice 3.2 持久化 WASI Grant Policy CAS 落库生效。
+interface host {
+    /// 结构化日志。level 取 trace|debug|info|warn|error,其余按 info 处理。
+    log: func(level: string, message: string);
+
+    /// 宿主身份,JSON 文本:{"service","version","instance","namespace","group"}。
+    /// 插件靠它知道自己跑在谁身上 —— 东西向调用链路排障时是第一手信息。
+    identity: func() -> string;
+
+    /// 宿主单调时钟纳秒数。插件自测耗时用。
+    /// WASI 的 wasi:clocks 也能拿到,但那要整个世界都接上;这里只要一个数。
+    now-nanos: func() -> u64;
+
+    /// 受管数据湖有界汇总查询(paas-issues#149)。背后是真实链路:
+    /// 宿主先向能力网关取 analytics.lake.read.v1 的权威决策,允许后才由
+    /// 能力网关代理 Data Gateway 的有界 summary 并把结果带回。
+    /// projection 为注册投影名(1..=128,不含 '/'、'%'),固定值 "ai-usage"
+    /// 表示 AI 用量汇总;date-from/date-to 为 YYYY-MM-DD。
+    /// 成功返回有界聚合的 JSON 文本(宿主不解释,同 run 的裸载荷哲学);
+    /// 拒绝、依赖不可用或越界输入都是人可读错误字符串,且拒绝发生在读湖之前。
+    /// (from 是 WIT 保留字,参数名用 date-from/date-to。)
+    lake-summary: func(projection: string, date-from: string, date-to: string) -> result<string, string>;
+}
+
+world plugin {
+    import host;
+
+    /// 插件主入口。
+    ///
+    /// 输入输出都是裸字节 —— 编码由调用方和插件自己约定,宿主不解释。
+    /// (本仓的样例插件用 JSON,但那是它的选择,不是世界的约束。)
+    /// 错误是人可读字符串,宿主原样放进 HTTP 响应体。
+    export run: func(input: list<u8>) -> result<list<u8>, string>;
+
+    /// 自述:插件名、版本、支持的操作。
+    /// 宿主在装载组件时调一次,结果进 `GET /plugin/v1/components`。
+    /// 这条存在的意义是**让宿主不必信任上传者填的元数据** —— 组件自己说它是谁。
+    export describe: func() -> string;
+}
+
+/// 可选租户隔离 KV 存储世界(paas-issues#308 缺口 #3 Slice 3.1,2026-11-27 拍板)。
+///
+/// 面向显式声明需要 `wasi:keyvalue/store@0.2.0-draft` 的后端 Wasm 插件;
+/// 既有无状态插件继续使用 `world plugin`(零破坏)。
+/// `grants.keyvalue == false`(含 dev-preview)时运行时在链接期按名拒斥本世界组件;
+/// 仅当 `grants.keyvalue == true` 且 `pg_keyvalue` 就绪时挂载 `pg_store`。
+world plugin-keyvalue {
+    import host;
+    import wasi:keyvalue/store@0.2.0-draft;
+
+    /// 插件主入口(签名与 `world plugin` 一致)。
+    export run: func(input: list<u8>) -> result<list<u8>, string>;
+
+    /// 自述(签名与 `world plugin` 一致)。
+    export describe: func() -> string;
+}
