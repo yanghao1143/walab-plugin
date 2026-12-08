@@ -46,6 +46,14 @@ wasmtime-wasi-keyvalue = "=48.0.1"
 wat = "=1.258.0"
 wasmparser = "=0.258.0"
 wit-component = "=0.258.0"
+# wit-parser 校验组件世界的 run/describe 导出签名 —— 照抄 runtime publication.rs
+# `check_wit`(同为 0.258.0,与 wit-component 同族)。平台包不含独立 wit 文件,
+# 校验的是二进制**实际导出**的形状,不是 wit 文本,这才是与平台一致的判定。
+wit-parser = "=0.258.0"
+# .paasplugin 是 tar.gz。tar 读包内成员、flate2 解码 gzip —— 让本地宿主直接
+# 吃平台上传的同一份包,不必手工解开重排(svc-plugin-registry#15 第9步①根治)。
+tar = "0.4"
+flate2 = "1"
 anyhow = "1"
 serde_json = "1"
 sha2 = "0.10"

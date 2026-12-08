@@ -35,8 +35,10 @@ mod error;
 mod fixtures;
 mod host;
 mod options;
+mod package;
 
 pub use error::{HostError, HostErrorKind};
 pub use fixtures::FixtureStore;
 pub use host::{InvokeOutcome, LoadedPlugin, LocalPluginHost};
 pub use options::{HostOptions, LakeMode};
+pub use package::{PackageSource, PackageView};

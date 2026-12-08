@@ -4,8 +4,8 @@
 //! 其他工具复用。开发者在插件工程目录里:
 //!
 //! ```text
-//! paas-plugin-host check    --package ./dist
-//! paas-plugin-host describe --package ./dist
+//! paas-plugin-host check    --package ./dist/plugin.paasplugin
+//! paas-plugin-host describe --package ./dist            # 解开的目录也行
 //! paas-plugin-host run      --package ./dist --input "{\"op\":\"echo\"}"
 //! ```
 //!
@@ -42,19 +42,21 @@ fn main() -> ExitCode {
 }
 
 const USAGE: &str = "\
-paas-plugin-host <命令> --package <目录> [选项]
+paas-plugin-host <命令> --package <包或目录> [选项]
 
 命令:
-  check      只校验不跑:清单 schema、WIT 世界、wasm 校验、授权 import 形状
+  check      只校验不跑:清单 schema、WIT 导出签名、wasm 校验、授权 import 形状
   describe   装载并打印组件自述(describe())与装载信息
   run        调一次 run(),打印插件输出与宿主日志
 
 选项:
-  --package <目录>     解开的 .paasplugin 目录(含 plugin-manifest.yaml + component.wasm)
+  --package <路径>     平台产物 .paasplugin 文件(tar.gz),或解开的目录。
+                       清单 json/yaml 双认可(平台是 plugin-manifest.json);
+                       目录模式下 component.wasm 也可为 component.wat 便于手写调试
   --input <JSON>       run 的输入(缺省从 stdin 读)
   --grant-keyvalue     模拟平台授予 wasi:keyvalue(缺省不授,plugin-keyvalue 组件将被拒)
   --lake-fixture <目录> 用该目录 fixtures 应答 lake-summary(缺省 fail-closed)
-  --fixture-root <目录> fixture 根目录(缺省 <package>/fixtures)
+  --fixture-root <目录> fixture 根目录(缺省目录模式下的 <package>/fixtures;包模式需显式给)
 ";
 
 enum CliError {

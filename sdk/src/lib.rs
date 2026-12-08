@@ -108,7 +108,8 @@ impl PluginManifest {
         let raw: RawPluginManifest = serde_yaml::from_str(input).map_err(|error| {
             SdkError::new(
                 SdkErrorCode::InvalidManifest,
-                format!("invalid plugin manifest yaml: {error}"),
+                // 清单 json/yaml 双认可(JSON 是 YAML 子集,serde_yaml 都能读),报错不锁死 yaml。
+                format!("invalid plugin manifest: {error}"),
             )
         })?;
 
