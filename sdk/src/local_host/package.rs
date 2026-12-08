@@ -21,7 +21,12 @@ use super::error::{HostError, HostErrorKind};
 pub const MANIFEST_JSON: &str = "plugin-manifest.json";
 pub const MANIFEST_YAML: &str = "plugin-manifest.yaml";
 
-/// 平台包与目录里 wasm 组件的统一文件名（与 runtime/registry 一致）。
+/// 平台 `.paasplugin` 上传包内 wasm 组件的权威成员名（registry `paasplugin.rs`
+/// `WASM_PATH`）：用户上传的包、template 打的包都是这个名。
+pub const PLUGIN_WASM: &str = "plugin.wasm";
+/// 平台上传后内部物化的 artifact 名（registry `lib.rs` `WASM_COMPONENT_ENTRY`、
+/// runtime `publication.rs`）。宿主兜底兼容它——开发者手里可能拿着物化产物而非
+/// 原始上传包。手写小插件调试可用 `component.wat` 文本。
 pub const COMPONENT_WASM: &str = "component.wasm";
 pub const COMPONENT_WAT: &str = "component.wat";
 
@@ -32,7 +37,8 @@ pub struct PackageView {
     pub manifest_text: String,
     /// 实际读到的清单文件名（报错/审计用，指明来源）。
     pub manifest_name: &'static str,
-    /// `component.wasm` 字节——wasmtime 真正需要的就是这个。
+    /// wasm 组件字节——wasmtime 真正需要的就是这个。来源是 `plugin.wasm`
+    /// （上传格式权威）或兜底的 `component.wasm`（物化产物）/`component.wat`。
     pub component_bytes: Vec<u8>,
     /// 独立 `wit/world.wit` 原文（若有）。平台包一般不含；有则用于交叉校验。
     pub wit_world_source: Option<String>,
@@ -124,17 +130,21 @@ fn load_from_dir(dir: &Path) -> Result<PackageView, HostError> {
     })
 }
 
-/// 读 `component.wasm`（或 `.wat` 便于手写小插件调试）。目录与包内逻辑共用。
+/// 读 wasm 组件字节。`plugin.wasm` 优先（上传格式权威），`component.wasm` 兜底
+/// （物化产物），`component.wat` 便于手写小插件调试。目录与包内逻辑共用。
 fn read_component_bytes(dir: &Path) -> Result<Vec<u8>, HostError> {
-    let wasm = dir.join(COMPONENT_WASM);
+    let plugin_wasm = dir.join(PLUGIN_WASM);
+    let component_wasm = dir.join(COMPONENT_WASM);
     let wat = dir.join(COMPONENT_WAT);
-    let path = if wasm.is_file() {
-        wasm
+    let path = if plugin_wasm.is_file() {
+        plugin_wasm
+    } else if component_wasm.is_file() {
+        component_wasm
     } else if wat.is_file() {
         wat
     } else {
         return Err(invalid_package(format!(
-            "{} 下没有 {COMPONENT_WASM}(或 {COMPONENT_WAT})",
+            "{} 下没有 {PLUGIN_WASM}(或 {COMPONENT_WASM}/{COMPONENT_WAT})",
             dir.display()
         )));
     };
@@ -164,7 +174,8 @@ fn load_from_archive(file: &Path) -> Result<PackageView, HostError> {
     let mut archive = tar::Archive::new(gz);
 
     let mut manifest_text: Option<(String, &'static str)> = None;
-    let mut component_bytes: Option<Vec<u8>> = None;
+    let mut plugin_wasm_bytes: Option<Vec<u8>> = None;
+    let mut component_wasm_bytes: Option<Vec<u8>> = None;
     let mut wit_world_source: Option<String> = None;
 
     let entries = archive
@@ -213,8 +224,12 @@ fn load_from_archive(file: &Path) -> Result<PackageView, HostError> {
             if manifest_text.is_none() {
                 manifest_text = Some((String::from_utf8_lossy(&buf).into_owned(), MANIFEST_YAML));
             }
+        } else if base == PLUGIN_WASM {
+            // 上传格式权威成员名,独立槽位收集,循环后按优先级选(与遍历顺序无关)。
+            plugin_wasm_bytes = Some(buf);
         } else if base == COMPONENT_WASM {
-            component_bytes = Some(buf);
+            // 物化产物名,仅作兜底候选。
+            component_wasm_bytes = Some(buf);
         } else if rel_key == "wit/world.wit" {
             wit_world_source = Some(String::from_utf8_lossy(&buf).into_owned());
         }
@@ -226,8 +241,12 @@ fn load_from_archive(file: &Path) -> Result<PackageView, HostError> {
             file.display()
         ))
     })?;
-    let component_bytes = component_bytes.ok_or_else(|| {
-        invalid_package(format!("{} 里没有 {COMPONENT_WASM}", file.display()))
+    // plugin.wasm 优先(上传格式权威),component.wasm 兜底(物化产物)。
+    let component_bytes = plugin_wasm_bytes.or(component_wasm_bytes).ok_or_else(|| {
+        invalid_package(format!(
+            "{} 里没有 {PLUGIN_WASM}(或 {COMPONENT_WASM})",
+            file.display()
+        ))
     })?;
 
     Ok(PackageView {

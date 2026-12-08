@@ -145,3 +145,47 @@ fn package_source_types_are_public() {
     };
     assert_eq!(view.manifest_name, "plugin-manifest.json");
 }
+
+/// wasm 成员名双认可:目录里 `plugin.wasm`(平台上传格式权威)被认可——
+/// 这是宿主「吃平台上传同一份产物」的前提。缺任何 wasm 时报错须同时指名两个候选,
+/// 开发者才知道该放哪个文件。
+#[test]
+fn dir_mode_accepts_plugin_wasm_and_errors_name_both_candidates() {
+    // ① plugin.wasm(上传格式权威)被认可 —— 越过「找文件」关,在更深的 wasm 校验失败,
+    //    而不是报「没有 wasm 文件」。
+    let dir = tempdir("plugin-wasm");
+    write_manifest(&dir, "plugin-manifest.json");
+    fs::write(dir.join("plugin.wasm"), b"\0asm\x0d\0\x01\0").unwrap();
+    let result = sdk_rust_wasm_plugin::local_host::LocalPluginHost::load(
+        &dir,
+        sdk_rust_wasm_plugin::local_host::HostOptions::default(),
+    );
+    let err = match result {
+        Ok(_) => panic!("假 wasm 必然失败"),
+        Err(e) => e,
+    };
+    assert!(
+        !err.message().contains("没有 plugin.wasm"),
+        "plugin.wasm 应被认可,不该报缺 wasm: {}",
+        err.message()
+    );
+    fs::remove_dir_all(&dir).ok();
+
+    // ② 完全没有 wasm 时,报错同时指名两个候选,开发者才知道该放哪个。
+    let dir2 = tempdir("no-wasm");
+    write_manifest(&dir2, "plugin-manifest.json");
+    let result2 = sdk_rust_wasm_plugin::local_host::LocalPluginHost::load(
+        &dir2,
+        sdk_rust_wasm_plugin::local_host::HostOptions::default(),
+    );
+    let err2 = match result2 {
+        Ok(_) => panic!("无 wasm 必然失败"),
+        Err(e) => e,
+    };
+    assert!(
+        err2.message().contains("plugin.wasm") && err2.message().contains("component.wasm"),
+        "缺 wasm 的报错须指名 plugin.wasm 与 component.wasm 两个候选: {}",
+        err2.message()
+    );
+    fs::remove_dir_all(&dir2).ok();
+}
