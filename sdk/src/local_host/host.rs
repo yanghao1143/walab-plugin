@@ -16,12 +16,13 @@ use wasmtime_wasi_keyvalue::{WasiKeyValue, WasiKeyValueCtx, WasiKeyValueCtxBuild
 // wasmtime 48 的 `wasmtime::Error` 不实现 `std::error::Error`,`anyhow::Context` 接不上;
 // 这里错误都经 `format!("{e:#}")` 转述,与该 crate 的 Display::alternate 对齐。
 
-use crate::PluginPackageLayout;
+use crate::PluginManifest;
 
 use super::capability::{default_identity, LocalCtx};
 use super::error::{HostError, HostErrorKind};
 use super::fixtures::FixtureStore;
 use super::options::{HostOptions, LakeMode};
+use super::package::load_package_source;
 
 // 与 runtime 同一个世界、同一组 bindgen 选项。path 指向本仓权威副本
 // `wit/plugin.wit`(随 paas-contracts 真源同步),world 是 `plugin`。
@@ -86,26 +87,34 @@ pub struct LocalPluginHost {
 }
 
 impl LocalPluginHost {
-    /// 从解开的 `.paasplugin` 目录装载。目录须含 `plugin-manifest.yaml`、
-    /// `component.wasm`(或 `component.wat`)。清单/WIT 先用现有 SDK 校验 ——
-    /// 这一步就是 `PluginPackageLayout::validate` 的职责,不重复发明。
+    /// 从 `.paasplugin` 包文件或解开的目录装载。输入经 `load_package_source`
+    /// 归一化成内存视图:清单 json/yaml 双认可、组件字节、可选独立 wit。
+    /// 平台上传的就是 `.paasplugin`(tar.gz),本地宿主直接吃同一份产物,
+    /// 不让开发者手工解开重排 —— 这是与平台宿主行为一致的前提。
     pub fn load(package_dir: impl AsRef<Path>, options: HostOptions) -> Result<Self, HostError> {
-        let package_dir = package_dir.as_ref().to_path_buf();
+        let input_path = package_dir.as_ref().to_path_buf();
 
-        // ① 清单 + WIT 布局校验(复用现有 SDK)。通不过就进不了装载,
-        //    与平台「坏清单在安装边界被拒」同一时机。
-        let layout = PluginPackageLayout::new(&package_dir);
-        let report = layout.validate().map_err(|e| {
+        // ① 输入归一化:包/目录统一成 PackageView。坏包(缺清单/缺组件/穿越成员)
+        //    在这一步被拒,与平台「坏清单在安装边界被拒」同一时机。
+        let view = load_package_source(&input_path).map_err(|e| {
             HostError::new(
                 HostErrorKind::InvalidPackage,
-                format!("包布局/清单校验失败 {}: {e}", package_dir.display()),
+                format!("包输入校验失败 {}: {}", input_path.display(), e.message()),
             )
         })?;
-        let manifest = report.manifest.clone();
 
-        // ② 读 wasm 字节。本地约定 component.wasm(与 .paasplugin 内部一致);
-        //    允许 component.wat 便于手写小插件调试。
-        let bytes = read_component_bytes(&package_dir)?;
+        // ② 解析清单(json/yaml 同 parser)。manifest 驱动后续授权决策。
+        let manifest = PluginManifest::parse(&view.manifest_text).map_err(|e| {
+            HostError::new(
+                HostErrorKind::InvalidPackage,
+                format!(
+                    "清单 {} 解析失败 {}: {}",
+                    view.manifest_name,
+                    input_path.display(),
+                    e.message()
+                ),
+            )
+        })?;
 
         // ③ 授权决策:keyvalue 是否授予,取决于 options.grant_keyvalue;
         //    lake 是否授予,取决于清单声明了 analytics.lake.read.v1 且 lake 非 DenyAll。
@@ -120,9 +129,11 @@ impl LocalPluginHost {
         // ④ 引擎配置镜像 runtime `WasmEngine::new`(不开 winch 切默认 cranelift)。
         let engine = build_engine()?;
 
-        // ⑤ 编译 + 装载期实例化 describe(同 runtime compile):坏字节/非组件/
-        //    世界对不上/缺授权 import,都在这一步炸出来,而不是上线后才发现。
-        let fixtures = load_fixtures(&package_dir, &options)?;
+        // ⑤ 编译 + 装载期实例化 describe(同 runtime compile)。WIT 导出签名校验
+        //    (照抄 runtime check_wit)在 compile_and_describe 内、.wat→binary 之后做 ——
+        //    校验的是二进制**实际导出**的 run/describe 形状,不是 wit 文本,与平台一致。
+        //    坏字节/非组件/世界对不上/缺授权 import,都在这一步炸出来,而不是上线后才发现。
+        let fixtures = load_fixtures(&input_path, &view, &options)?;
         let identity = Arc::new(
             options
                 .identity
@@ -133,7 +144,7 @@ impl LocalPluginHost {
 
         let loaded = compile_and_describe(
             &engine,
-            &bytes,
+            &view.component_bytes,
             &options,
             &fixtures,
             lake_granted,
@@ -147,7 +158,7 @@ impl LocalPluginHost {
             lake_granted,
             options,
             fixtures,
-            package_dir,
+            package_dir: input_path,
         })
     }
 
@@ -338,33 +349,14 @@ fn build_engine() -> Result<Engine, HostError> {
     })
 }
 
-fn read_component_bytes(package_dir: &Path) -> Result<Vec<u8>, HostError> {
-    let wasm = package_dir.join("component.wasm");
-    let wat = package_dir.join("component.wat");
-    let path = if wasm.is_file() {
-        wasm
-    } else if wat.is_file() {
-        wat
-    } else {
-        return Err(HostError::new(
-            HostErrorKind::InvalidPackage,
-            format!(
-                "{} 下没有 component.wasm(或 component.wat)",
-                package_dir.display()
-            ),
-        ));
-    };
-    std::fs::read(&path).map_err(|e| {
-        HostError::new(
-            HostErrorKind::InvalidPackage,
-            format!("无法读取 {}: {e}", path.display()),
-        )
-    })
-}
-
-fn load_fixtures(package_dir: &Path, options: &HostOptions) -> Result<FixtureStore, HostError> {
-    // fixture 根:显式给的优先,否则用包目录下 fixtures/。lake Fixture 模式
-    // 自带根目录时也以它为准。
+fn load_fixtures(
+    input_path: &Path,
+    view: &super::package::PackageView,
+    options: &HostOptions,
+) -> Result<FixtureStore, HostError> {
+    // fixture 根:显式给的优先,否则用 lake Fixture 模式自带根目录;都没有才落到
+    // 包内 fixtures/。包模式(.paasplugin)不内嵌运行时 fixture 数据,view.fixtures_dir
+    // 为 None,此时只能用显式 fixture 根或 default_root(目录模式才有意义)。
     let root = options
         .fixture_root
         .clone()
@@ -372,7 +364,8 @@ fn load_fixtures(package_dir: &Path, options: &HostOptions) -> Result<FixtureSto
             LakeMode::Fixture(p) => Some(p.clone()),
             LakeMode::DenyAll => None,
         })
-        .unwrap_or_else(|| FixtureStore::default_root(package_dir));
+        .or_else(|| view.fixtures_dir.clone())
+        .unwrap_or_else(|| FixtureStore::default_root(input_path));
     FixtureStore::load(&root)
 }
 
@@ -410,6 +403,11 @@ fn compile_and_describe(
                 format!("wasm 校验失败: {e}"),
             )
         })?;
+
+    // ②.5 校验组件**实际导出**的 run/describe 签名 —— 逐字照抄 runtime
+    //     publication.rs `check_wit`。这比「wit 文本里有 world 声明」强得多:
+    //     平台装载期判的就是二进制导出形状,本地宿主判同一件事才算镜像。
+    check_wit_export_signatures(&binary)?;
 
     // ③ 抽 WIT,顺带确认是组件不是核心模块。
     let wit = decode_wit(&binary).unwrap_or_else(|e| format!("(无法从组件中解析 WIT: {e:#})"));
@@ -544,6 +542,48 @@ fn classify_call_error(e: wasmtime::Error) -> HostError {
         )
     } else {
         HostError::new(HostErrorKind::Trap, format!("插件 trap: {text}"))
+    }
+}
+
+/// 校验组件二进制**实际导出**的 run/describe 签名。逐字照抄 runtime
+/// `publication.rs::check_wit`（同为 wit-parser 0.258）——平台装载期判的就是
+/// 这个，本地宿主判同一件事才算行为镜像。`run` 必须是
+/// `func(list<u8>) -> result<list<u8>, string>`，`describe` 必须是 `func() -> string`。
+fn check_wit_export_signatures(binary: &[u8]) -> Result<(), HostError> {
+    use wit_parser::{Type, TypeDefKind, WorldItem, WorldKey};
+
+    let decoded = wit_component::decode(binary).map_err(|e| {
+        HostError::new(
+            HostErrorKind::InvalidComponent,
+            format!("非 wasm 组件或 component-type 缺失(无法解码 WIT): {e:#}"),
+        )
+    })?;
+    let wit_component::DecodedWasm::Component(resolve, world) = decoded else {
+        return Err(HostError::new(
+            HostErrorKind::InvalidComponent,
+            "不是 wasm 组件(解出的不是 Component 世界)".to_string(),
+        ));
+    };
+    let exports = &resolve.worlds[world].exports;
+    let list_u8 = |ty: Type| matches!(ty, Type::Id(id) if matches!(resolve.types[id].kind, TypeDefKind::List(Type::U8)));
+    let run = exports.get(&WorldKey::Name("run".into()));
+    let describe = exports.get(&WorldKey::Name("describe".into()));
+    let valid_run = if let Some(WorldItem::Function(f)) = run {
+        f.params.len() == 1
+            && list_u8(f.params[0].ty)
+            && matches!(f.result, Some(Type::Id(id)) if matches!(&resolve.types[id].kind,
+                TypeDefKind::Result(r) if r.ok.is_some_and(list_u8) && r.err == Some(Type::String)))
+    } else {
+        false
+    };
+    let valid_describe = matches!(describe, Some(WorldItem::Function(f)) if f.params.is_empty() && f.result == Some(Type::String));
+    if valid_run && valid_describe {
+        Ok(())
+    } else {
+        Err(HostError::new(
+            HostErrorKind::InvalidComponent,
+            "组件导出的 run/describe 签名不符:run 须为 func(list<u8>) -> result<list<u8>, string>,describe 须为 func() -> string".to_string(),
+        ))
     }
 }
 
