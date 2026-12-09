@@ -1,0 +1,19 @@
+{
+  "manifest_schema_version": "paas.plugin-manifest.v1",
+  "plugin_id": "plg_hello_paas",
+  "plugin_type": "backend-wasm-plugin",
+  "version": "0.1.0",
+  "display_name": "Hello WALAB 插件",
+  "vendor_id": "your-vendor-id",
+  "summary": "WALAB 后端 wasm 插件模板:echo / add / host 三个示例操作",
+  "runtime": {
+    "kind": "wasm-component",
+    "entry": "paas:plugin@0.1.0#plugin.run"
+  },
+  "wit_package": "paas:plugin@0.1.0",
+  "wit_world": "plugin",
+  "capabilities": {
+    "required": ["platform.log"],
+    "optional": []
+  }
+}

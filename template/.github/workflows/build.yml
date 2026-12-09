@@ -1,0 +1,73 @@
+# 在 tag 推送(v*)时构建 `.paasplugin` 并作为 release asset 发布。
+#
+# 触发方式:
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# 产物:
+#   插件包(可选签名) → GitHub Release(v0.1.0)附件
+#   直链形态:https://github.com/<owner>/<repo>/releases/download/v0.1.0/<file>.paasplugin
+#   这个直链可以直接粘到插件市场的"按地址安装"。
+
+name: build-plugin
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust 1.98.0 + wasm32-wasip2
+        uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          targets: wasm32-wasip2
+
+      - name: Install Python cryptography(仅签名用)
+        run: pip install cryptography
+
+      # 可选:仓库 Settings → Secrets 里存了 PLUGIN_SIGNING_KEY_B64 就启用签名。
+      # 否则产无签名包(平台默认拒绝,除非超管显式 override,见发行说明)。
+      - name: Prepare signing key(optional)
+        run: |
+          if [ -n "${{ secrets.PLUGIN_SIGNING_KEY_B64 }}" ]; then
+            echo "${{ secrets.PLUGIN_SIGNING_KEY_B64 }}" | tr -d ' \r\n' | base64 -d > author-private-key.b64 2>/dev/null || \
+            echo "${{ secrets.PLUGIN_SIGNING_KEY_B64 }}" > author-private-key.b64
+            # 上面两行兼容"粘贴 base64 原文"和"粘贴 base64 再 base64 了一次"两种习惯
+            echo "✍️  检测到签名密钥,本次产出带签名的包"
+            echo "SIGN=1" >> "$GITHUB_ENV"
+          else
+            echo "⏭️  未配置 PLUGIN_SIGNING_KEY_B64,产出无签名包"
+          fi
+
+      - name: Build plugin component + package
+        shell: bash
+        run: |
+          # 密钥存在与否在前一步已经写进 GITHUB_ENV,这里只读自己的环境。
+          if [ "${SIGN:-0}" = "1" ]; then
+            bash scripts/build-plugin.sh --sign author-key-1 --version "${GITHUB_REF_NAME#v}"
+          else
+            bash scripts/build-plugin.sh --version "${GITHUB_REF_NAME#v}"
+          fi
+
+      - name: Upload artifact(便于不发版也能下载)
+        uses: actions/upload-artifact@v4
+        with:
+          name: paasplugin-${{ github.ref_name }}
+          path: dist/*.paasplugin
+
+      - name: Create GitHub Release + upload asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.paasplugin
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

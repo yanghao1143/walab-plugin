@@ -1,0 +1,26 @@
+[package]
+name = "hello-paas-plugin"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "WALAB 后端 wasm 插件模板:实现 paas:plugin/plugin 世界,编成 wasm32-wasip2 组件。"
+
+# 自成 workspace。防止被上层目录的宿主 workspace 吞并。
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "=0.61.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+# 插件要经网络传输和 JIT 编译,体积直接换成冷启动延迟。
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -1,0 +1,13 @@
+[package]
+name = "sdk-rust-wasm-plugin-guest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sdk-rust-wasm-plugin = { path = ".." }
+serde_yaml = "0.9"
+wit-bindgen = "=0.61.0"

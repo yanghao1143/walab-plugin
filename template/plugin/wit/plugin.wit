@@ -1,0 +1,30 @@
+package paas:plugin@0.1.0;
+
+/// 宿主提供给插件的能力。
+///
+/// 只放平台真有实现的能力。声明了但背后是空壳的能力会让插件在运行期
+/// 拿到永远失败的调用,排查时非常绕。
+interface host {
+    /// 结构化日志。level 取 trace|debug|info|warn|error,其余按 info 处理。
+    log: func(level: string, message: string);
+
+    /// 宿主身份,JSON 文本:{"service","version","instance","namespace","group"}。
+    identity: func() -> string;
+
+    /// 宿主单调时钟纳秒数。插件自测耗时用。
+    now-nanos: func() -> u64;
+}
+
+world plugin {
+    import host;
+
+    /// 插件主入口。
+    ///
+    /// 输入输出都是裸字节,编码由调用方和插件自己约定,宿主不解释。
+    /// 错误是人可读字符串,宿主原样放进 HTTP 响应体。
+    export run: func(input: list<u8>) -> result<list<u8>, string>;
+
+    /// 自述:插件名、版本、支持的操作。
+    /// 宿主在装载组件时调一次,让宿主不必信任上传者填的元数据,组件自己说它是谁。
+    export describe: func() -> string;
+}
