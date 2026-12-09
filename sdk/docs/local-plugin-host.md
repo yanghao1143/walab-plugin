@@ -26,20 +26,40 @@ paas-plugin-host describe --package ./dist   装载并打印组件自述
 paas-plugin-host run      --package ./dist   调一次 run(),打印输出与日志
 ```
 
-`--package` 指向**解开的 `.paasplugin` 目录**，布局：
+`--package` 指向**平台上传的同一份 `.paasplugin` 包文件**（`.tar.gz`），或一个解开的目录。
+
+宿主吃的就是你准备上传平台的那个包——不用手工解开、不用重命名、不用补 wit 文件：
+
+```powershell
+paas-plugin-host check --package ./dist/plg_my_plugin-0.1.0.paasplugin
+```
+
+**包内成员（与平台上传格式一致）：**
+
+```text
+plugin-manifest.json     # paas.plugin-manifest.v1(JSON,平台上传格式权威)
+plugin.wasm              # 编译出的 wasm 组件(上传格式权威成员名)
+```
+
+也兼容**解开的目录**（方便调试）。目录模式下规则放宽：
 
 ```text
 dist/
-  plugin-manifest.yaml     # paas.plugin-manifest.v1
-  wit/world.wit            # 世界声明
-  component.wasm           # 编译出的 wasm 组件
-  fixtures/                # 可选:本地 fixture 数据(见下)
+  plugin-manifest.json   # 或 plugin-manifest.yaml —— 双认可,JSON 优先
+  plugin.wasm            # 或 component.wasm(平台物化产物名) —— 双认可,plugin.wasm 优先
+                         #   也接受 component.wat 便于手写小插件调试
+  wit/world.wit          # 可选:独立 WIT 源(平台包不含;有则交叉校验,无则从二进制抽)
+  fixtures/              # 可选:本地 fixture 数据(见下)
 ```
+
+> 关键：wasmtime 装载只需要 wasm 组件字节。WIT 世界声明宿主**直接从组件二进制里
+> 抽取校验**（与平台装载期同一判定），不要求你单独提供 wit 文件。
 
 ### check：装载前校验
 
-只走装载管线，不调用插件。验证清单 schema、WIT 世界、wasm 合法性、授权
-import 形状。退出码非 0 即被拒（见下表）。用于快速回答「我这个包平台认不认」。
+只走装载管线，不调用插件。验证清单 schema、wasm 合法性、组件**实际导出**的
+run/describe 签名（从二进制抽，与平台装载期同一判定）、授权 import 形状。退出码
+非 0 即被拒（见下表）。用于快速回答「我这个包平台认不认」。
 
 ### describe：组件自述
 
