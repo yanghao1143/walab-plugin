@@ -6,7 +6,7 @@
 
 | 错误码 / 现象 | 原因 | 怎么办 |
 |---|---|---|
-| `401` / `gateway_context_rejected` | 没登录、会话失效，或走了匿名 | 先登录 `developer.walab.ai` 再带会话上传 |
+| `401` / `gateway_context_rejected` | 没登录、会话失效，或走了匿名 | 先在浏览器登录你所在企业的插件市场(https://www.walab.ai/),再带会话上传 |
 | `403 tenant_admin_required` | 你不是这个企业的管理员 | 换企业管理员账号，或请你的管理员操作 |
 | `manifest_invalid` | 清单 JSON 解析失败或字段不符 schema | 对照[第 3 章](03-manifest.md)：多余逗号、中文引号、自造字段、`null`、必填缺失 |
 | `wasm_not_component` | `plugin.wasm` 不是组件模型（是普通模块） | 用 `wasm32-wasip2` target 重新编译；分辨法见[第 5 章](05-packaging-and-signing.md) |
