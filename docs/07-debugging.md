@@ -10,14 +10,14 @@
 
 **本地模拟宿主是什么？**
 
-它是一个叫 `paas-plugin-host` 的命令行程序，是你电脑上的"迷你平台"。它和平台真实的宿主用的是**同一个运行引擎、同一套校验规则、同一套权限边界**——所以插件在你本地能跑通，到平台那边的装载行为是一致的。
+它是一个叫 `paas-plugin-host` 的命令行程序，是你电脑上的"迷你平台"。它和平台真实的宿主用的是**同一个运行引擎、同一套校验规则、同一套权限边界**——所以插件在你本地能跑起来，到平台那边的装载行为是一致的。
 
 **它能做什么、不能做什么？**
 
 | 能（本地验得了） | 不能（要去平台/沙箱） |
 |---|---|
 | 这个包平台认不认（格式、清单、wasm 合不合法） | 签名验证、上架审核 |
-| 插件的 run/describe 接线对不对 | 跨企业隔离 |
+| 插件的 run/describe 两个接口实现得对不对 | 跨企业隔离 |
 | 权限边界对不对（没授权的能力会被拦） | 真实的 lake / AI 用量数据 |
 | 插件逻辑的输出对不对 | 真实安装、真实调用链 |
 
@@ -40,7 +40,7 @@ cargo build --release
 
 ```text
 paas-plugin-host check    --package <包>   只校验不跑 —— 平台认不认这个包
-paas-plugin-host describe --package <包>   打印插件自述 —— describe 接线对不对
+paas-plugin-host describe --package <包>   打印插件自己报出的信息 —— describe 接口实现得对不对
 paas-plugin-host run      --package <包>   调一次 run —— 插件逻辑输出对不对
 ```
 
@@ -50,7 +50,7 @@ paas-plugin-host run      --package <包>   调一次 run —— 插件逻辑输
 paas-plugin-host check --package ./dist/plg_my_plugin-0.1.0.paasplugin
 ```
 
-不用解开、不用改任何东西——**就是你打算上传的同一份文件**。这一点很重要：本地验的和平台吃的是同一个东西，验过才算数。
+不用解开、不用改任何东西——**就是你打算上传的同一份文件**。这一点很重要：本地验的和平台用的是同一个东西，验过才算数。
 
 > 也可以指向一个**解开的目录**（调试时方便改完直接重跑，不必每次重新打包）。目录里放 `plugin-manifest.json`（或 `.yaml`）和 `plugin.wasm`（或 `component.wasm`）即可。
 
@@ -88,20 +88,20 @@ paas-plugin-host describe --package ./dist/plg_my_plugin-0.1.0.paasplugin
 {"plugin_id":"plg_sdk_lifecycle_demo","name":"sdk-lifecycle-demo","version":"0.1.0","operations":["run"]}
 ```
 
-这一步确认插件的 `describe` 导出接线正确。如果 `check` 过了但 `describe` 报错，说明插件能装载、但自述接口没接对。
+这一步确认插件的 `describe` 接口实现正确。如果 `check` 过了但 `describe` 报错，说明插件能装载、但 `describe` 接口没写对。
 
 ## 5. 第三步：run —— 真调一次
 
 调一次插件的 `run()`，打印它返回的内容和日志。**输入是一段 JSON**，具体形状取决于你的插件实现。
 
-Windows 下强烈建议**用文件喂输入**（命令行直接写 JSON 容易被 shell 吃掉引号）：
+Windows 下强烈建议**把输入存到文件里读入**（命令行直接写 JSON 容易被 shell 吃掉引号）：
 
 ```powershell
 # 把输入存成 input.json,然后:
 type input.json | target\release\paas-plugin-host.exe run --package .\dist\plg_my_plugin-0.1.0.paasplugin
 ```
 
-成功会打印插件输出，末尾带一行燃料和耗时：
+成功会打印插件输出，末尾附一行本次运行的资源消耗和耗时（`fuel_used` 是计算资源消耗计数、`wall_micros` 是实际耗时微秒数，一般用不到，知道即可）：
 
 ```text
 { ... 插件返回的 JSON ... }
@@ -114,7 +114,7 @@ fuel_used=218062 wall_micros=1676
 有些能力平台默认不给。本地宿主用同样的规则，帮你提前发现"插件用了没授权的能力"：
 
 - **键值存储（keyvalue）**：默认**不授**。用了它的插件在装载时就会被拦下。要模拟平台已授予，加 `--grant-keyvalue`。
-- **lake 数据读取**：默认**拒绝**（和平台没接线时一样）。要用你自己的测试数据应答，准备一个 fixture 目录：
+- **lake 数据读取**：默认**拒绝**（和平台未配置该能力时一样）。要用你自己的测试数据应答，准备一个 fixture 目录：
 
 ```powershell
 paas-plugin-host run --package ./dist/plg_my_plugin-0.1.0.paasplugin `
@@ -138,9 +138,9 @@ fixture 目录里按 `lake-summary\<投影名>.json` 放测试数据。只有清
 | 6 | 插件跑太久/太耗资源被打断 | 插件可能有死循环或效率问题 |
 | 7 | 宿主自身出错 | 不太常见，排查输入文件是否损坏 |
 
-## 8. 本地跑通之后呢
+## 8. 本地跑起来之后呢
 
-本地三关（check / describe / run）都过了，说明**插件本身是对的**：格式平台认、接口接线对、权限边界对、逻辑输出对。
+本地三项检查（check / describe / run）都过了，说明**插件本身是对的**：格式平台认、`run`/`describe` 接口实现正确、权限边界对、逻辑输出对。
 
 接下来才是平台流程：上传、审核、安装、真实数据下跑。这些在**开发沙箱企业**里验证——它能提供真实安装、真实调用链和日志，随平台后端能力上线后开放，本章届时补齐操作步骤。
 
