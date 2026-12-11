@@ -191,7 +191,7 @@ tar --format=ustar -czf example.paasplugin plugin-manifest.json plugin.wasm ui/a
 
 上传回执的 `package_digest` 对应整个压缩包。在 `files` 里找到 `path` 为 `plugin.wasm` 的一项，其 `digest` 对应组件本身。按 `package_id` 预检时，这个组件摘要会出现在 `package.artifact_digest`。
 
-`content_digest` 的计算规则（第 5 节的脚本会替你做，这里写给想核对的人）：
+`content_digest` 的计算规则（平台网页签名时会替你做，这里写给想核对的人）：
 
 1. 对包里**除 `signature.json` 外**的每个文件算 SHA-256，得到小写十六进制；
 2. 每个文件写成一行：`<指纹> <文件路径>`，注意中间**恰好一个空格**，行尾**必须有换行符**；
@@ -211,11 +211,18 @@ Ed25519 是一种「一对钥匙」的数字签名方案：
 
 签名覆盖的是 `content_digest`——也就是包里所有内容。改了包里任何一个字节，签名就失效。所以**签名要在包内容定稿后做**。
 
-### 5.2 首选：在插件市场网页上签名（不用装任何东西）
+### 5.2 在插件市场网页上签名（不用装任何东西）
 
-**最省事的方式不需要你装 Python、不需要碰命令行**——平台网页在你上传插件时就能一条龙完成。全程在浏览器本地进行，私钥永不上传：
+**最省事的方式不需要你装 Python、不需要碰命令行**——平台网页在你上传插件时就能一条龙完成。全程在浏览器本地进行，私钥永不上传。
 
-1. 进入插件市场，点「添加插件」，选好你打好的 `.paasplugin` 包。
+两条上传路径共用同一套网页在线签名：
+
+- **本地拖拽上传**：拖入 `.paasplugin` 后会出现「上传前对插件包签名」区块；
+- **GitHub/Gitee 制品地址导入**：粘贴 `.paasplugin` 直链后，点「**在浏览器中在线签名**」——平台会把制品拉进浏览器内存，用你已登记的密钥签名（私钥永不上传），再把签好名的包上传，和拖拽上传完全同一套密钥、同一套签名运算。
+
+具体操作（以拖拽上传为例，导入路径一致）：
+
+1. 进入插件市场，点「添加插件」，选好你打好的 `.paasplugin` 包（或粘贴制品直链点「在浏览器中在线签名」）。
 2. 页面会出现「**上传前对插件包签名**」区块，说明原文是：
 
    > 签名全程在浏览器本地执行，私钥永不上传，重打包完成后立即从内存清除。
@@ -227,147 +234,7 @@ Ed25519 是一种「一对钥匙」的数字签名方案：
 
 已经登记过密钥的话，再次上传新包时用同一把密钥签名即可；密钥的统一管理在「插件市场 → 我的插件 → 签名密钥」。
 
-### 5.3 备选：在本地或 CI 用脚本签名（要装 Python）
-
-只有当你**不走网页上传**——比如在命令行/CI 流水线里批量签名、或用 API 直接上传——才需要在本地用脚本签名。这时才装 Python 3.9+ 和一个库：
-
-```sh
-pip install cryptography
-```
-
-### 5.3 一个脚本搞定全部
-
-把下面整段保存为 `paasplugin-sign.py`，和你的包放同一个文件夹：
-
-```python
-#!/usr/bin/env python3
-"""为 .paasplugin 包生成作者密钥对和 signature.json。
-
-用法:
-    python3 paasplugin-sign.py keygen
-    python3 paasplugin-sign.py sign example.paasplugin author-key-1
-"""
-import base64
-import hashlib
-import json
-import sys
-import tarfile
-
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
-KEY_FILE = "author-private-key.pem"
-PUB_FILE = "author-public-key.b64"
-
-
-def keygen():
-    key = Ed25519PrivateKey.generate()
-    pem = key.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption(),
-    )
-    with open(KEY_FILE, "xb") as f:
-        f.write(pem)
-    raw = key.public_key().public_bytes(
-        serialization.Encoding.Raw, serialization.PublicFormat.Raw
-    )
-    public_b64 = base64.b64encode(raw).decode("ascii")
-    with open(PUB_FILE, "w", encoding="ascii") as f:
-        f.write(public_b64 + "\n")
-    print(f"私钥已写入 {KEY_FILE}（保密！绝不外发、绝不提交到 git 仓库）")
-    print(f"公钥已写入 {PUB_FILE}")
-    print("登记公钥时使用下面这行 Base64 文本：")
-    print(public_b64)
-
-
-def members_of(path):
-    members = {}
-    with tarfile.open(path, "r:gz") as tar:
-        for member in tar.getmembers():
-            if not member.isfile():
-                sys.exit(f"包里有不支持的成员: {member.name}（只允许普通文件）")
-            members[member.name] = tar.extractfile(member).read()
-    return members
-
-
-def content_digest(members):
-    entries = [
-        (name, hashlib.sha256(data).hexdigest())
-        for name, data in members.items()
-        if name != "signature.json"
-    ]
-    entries.sort(key=lambda entry: entry[0])
-    text = "".join(f"{digest} {name}\n" for name, digest in entries).encode()
-    return "sha256:" + hashlib.sha256(text).hexdigest()
-
-
-def sign(package, key_id):
-    digest = content_digest(members_of(package))
-    with open(KEY_FILE, "rb") as f:
-        key = serialization.load_pem_private_key(f.read(), password=None)
-    if not isinstance(key, Ed25519PrivateKey):
-        sys.exit(f"{KEY_FILE} 不是 Ed25519 私钥")
-    envelope = {
-        "alg": "ed25519",
-        "key_id": key_id,
-        "content_digest": digest,
-        "signature": base64.b64encode(key.sign(digest.encode())).decode(),
-    }
-    with open("signature.json", "w", encoding="utf-8") as f:
-        f.write(json.dumps(envelope, indent=2) + "\n")
-    print(f"已生成 signature.json（content_digest = {digest}）")
-
-
-if __name__ == "__main__":
-    if len(sys.argv) >= 2 and sys.argv[1] == "keygen":
-        keygen()
-    elif len(sys.argv) >= 4 and sys.argv[1] == "sign":
-        sign(sys.argv[2], sys.argv[3])
-    else:
-        print(__doc__)
-```
-
-### 5.4 用脚本签名的三步（密钥优先用网页生成的）
-
-**第一步：拿到私钥**
-
-正常情况走第 5.2 节——在插件市场网页生成密钥时，浏览器会自动下载私钥备份。把它保存为 `author-private-key.pem` 放到你的打包目录。**密钥的统一来源是平台网页**，这样公钥也已自动登记好，省去手动登记。
-
-> 只有完全离线、连平台网页都打不开时，才用脚本自带的方式现成一对：`python3 paasplugin-sign.py keygen`。但这样生成的密钥**公钥没在平台登记**，你还要手动向 `POST /api-gateway/plugin-registry/v1/market/signing-keys` 登记公钥（`public_key_b64` 用 `author-public-key.b64` 文件里的一行文本，`algorithm` 填 `ed25519`），并把回执的 `key.author_id` 填进清单 `vendor_id`。能上网就别走这条，直接用网页生成省事得多。
-
-**第二步：对未签名的包签名**
-
-```sh
-python3 paasplugin-sign.py sign example.paasplugin author-key-1
-```
-
-`author-key-1` 是你这把密钥的 `key_id`——**用网页生成密钥时填的那个标识**（比如 `web-20261211-1f8d` 或你自己起的名），要和平台「签名密钥」列表里那把一致。当前文件夹里会出现 `signature.json`，内容形如：
-
-```json
-{
-  "alg": "ed25519",
-  "key_id": "author-key-1",
-  "content_digest": "sha256:9f86d0818...共64位十六进制",
-  "signature": "标准 base64 的 64 字节签名"
-}
-```
-
-**第三步：把签名放进包里，重新打包**
-
-```sh
-tar -czf example-signed.paasplugin plugin-manifest.json plugin.wasm signature.json
-```
-
-如果签名时的包还包含第 3 节的两个页面文件，请用下面的命令保留它们。
-
-```sh
-tar --format=ustar -czf example-signed.paasplugin plugin-manifest.json plugin.wasm ui/asset-manifest.json ui/index.html signature.json
-```
-
-注意：加进 `signature.json` 再打包，`package_digest` 会变（整包字节变了），但 `content_digest` 不变（规则明确排除 `signature.json`），所以第二步算出的签名依然有效——这正是设计意图。
-
-### 5.5 签名之后会看到什么
+### 5.3 签名之后会看到什么
 
 在上传回执或「预检插件包」中查看 `signature.state`。签名通过有效的登记公钥校验后显示 `verified`。如果显示 `present_unverified`，请查看 `signature.reason`。例如，`signing_key_unknown` 表示在当前企业和站点内，平台没有查到与清单 `vendor_id` 和签名 `key_id` 对应的公钥。先向作者核对这两个标识和公钥登记记录。
 
