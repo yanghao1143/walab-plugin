@@ -3,7 +3,7 @@
 # rustversion/build、zstd-sys/zstd/build/cmake、embedded-io/.vscode 等）静默
 # 忽略、不进 git —— CI --offline 构建就会缺文件失败（MR !26 实证，29 个文件）。
 # vendor/ 是必须完整提交的第三方源码，不能被根部产物忽略规则误伤。
-# 参照 svc-plugin-runtime 的 .gitignore（同为大 vendor 离线构建仓）的锚定写法。
+# 参照平台宿主仓的 .gitignore（同为大 vendor 离线构建仓）的锚定写法。
 .env
 .env.*
 !.env.example
