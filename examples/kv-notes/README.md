@@ -48,7 +48,7 @@ cargo build --release --target wasm32-wasip2
 
 ## 本地验证三关
 
-把产物凑成一个目录（`plugin-manifest.json` + 改名后的 `plugin.wasm`），或用打包好的 `.paasplugin`。关键是**键值存储默认不授权**，必须加 `--grant-keyvalue` 模拟平台已授权：
+把产物整理成一个目录（`plugin-manifest.json` + 改名后的 `plugin.wasm`），或用打包好的 `.paasplugin`。关键是**键值存储默认不授权**，必须加 `--grant-keyvalue` 模拟平台已授权：
 
 ```powershell
 # 第一关:平台认不认(注意要加 --grant-keyvalue,否则 import 了 keyvalue 的组件在链接期被拒)

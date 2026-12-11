@@ -104,7 +104,7 @@ lake-summary: func(projection: string, date-from: string, date-to: string) -> re
 
 ### 3.4 本地怎么测
 
-本地宿主默认对 lake **fail-closed**（和平台没接线时行为一致）：直接调会拿到 `lake summary unavailable: no lake authority wired`。要用你自己的测试数据应答，准备一个 fixture 目录，按 `lake-summary\<投影名>.json` 放数据：
+本地宿主默认对 lake **fail-closed**（和平台没接线时行为一致）：直接调会拿到 `lake summary unavailable: no lake authority wired`。要用你自己的测试数据应答，准备一个 fixture 目录，按 `lake-summary/<投影名>.json` 的路径规则放数据文件：
 
 ```powershell
 paas-plugin-host run --package ./dist/plg_my_plugin-0.1.0.paasplugin --lake-fixture ./mydata
