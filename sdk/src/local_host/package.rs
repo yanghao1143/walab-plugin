@@ -1,6 +1,6 @@
 //! 输入归一化：把「`.paasplugin` 压缩包」和「解开的目录」统一成内存里的包视图。
 //!
-//! svc-plugin-registry#15 第9步①根治。平台上传的就是 `.paasplugin`（tar.gz，
+//! 平台上传的就是 `.paasplugin`（tar.gz，
 //! 含 `plugin-manifest.json` + `component.wasm`），本地宿主既然要当平台宿主的
 //! 行为镜像，就该**直接吃同一份产物**——不该让开发者手工解开、重命名清单、
 //! 补 wit 文件再喂进来。本模块只做一件事：不管输入是包还是目录，都归一化成

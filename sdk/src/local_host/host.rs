@@ -1,4 +1,4 @@
-//! 本地宿主的 wasmtime 管线。函数级镜像 `svc-plugin-runtime/src/runtime.rs`:
+//! 本地宿主的 wasmtime 管线。函数级镜像平台真实宿主的运行时:
 //! 同一个 wasmtime 48、同一套「.wat → 校验 → 抽 WIT → 编译 → 装载期实例化 describe」、
 //! 同一个「按授权选 linker」的能力闸门。每一处行为都能指回 runtime 对应行;
 //! 对不上就是本地宿主在撒谎,而不是「本地简化」。

@@ -1,54 +1,22 @@
-// paas:plugin@0.1.0 —— 平台 Wasm 插件唯一 WIT 真源(paas-contracts#60,LM-G1)。
+// paas:plugin@0.1.0 —— 平台 Wasm 插件的 WIT 接口定义。
 //
-// 出处与纪律:
-//   本文件是 `world plugin` 的唯一真源,搬运自 svc-plugin-runtime 的宿主副本
-//   (2026-09-23 重核 @ 28e27c04;2026-10-30 再同步 @ d8999260,新增
-//   lake-summary —— paas-issues#149 切片3 在 runtime 先行落地,本仓回填真源,
-//   除此之外内容一致)。三方消费者各持 fixture 按固定版本消费:
-//   sdk-rust-wasm-plugin、svc-plugin-runtime、svc-plugin-registry。
-//   不兼容变更(改包名/版本、删 import、删 export)无兼容窗口,由
-//   tests/test_plugin_contracts.py 判拒 —— 想改先改判据,判据不接受就直接拒。
+// 这是平台宿主与插件之间的契约:编译目标 `wasm32-wasip2`,导出 `run`/`describe`,
+// 通过 `import host` 使用平台提供的能力。文件由平台官方发布,插件作者按固定版本
+// vendored 进自己的工程即可,不要手改。接口变化以平台正式发布的版本为准。
 //
-// 弃名判死(2026-09-23 裁决,breaking、无兼容窗口):industrial 命名空间下
-//   的全部 WIT 包名写法判死(具体清单见同目录 README.md;判据在
-//   tests/test_plugin_contracts.py 的 DEAD_NAMES)。依据:在产消费者为零
-//   (web-host manifest 的 wit 文件悬空、SDK 侧只有测试 fixture、
-//   registry 只存字符串),兼容窗口只会把错命名固化成永久债。
-//   本文件正文(含注释)不得出现弃名字面量 —— 判据是子串匹配,注释不豁免。
+// 两个世界:
+//   - `world plugin`          无状态基础世界,所有插件可用;
+//   - `world plugin-keyvalue` opt-in 世界,额外接入键值存储 `wasi:keyvalue/store`,
+//                             需在清单里声明对应权限并获平台授权才会在运行期接入,
+//                             否则宿主在装载时拒绝该组件。
 
 package paas:plugin@0.1.0;
 
 /// 宿主提供给插件的能力。
 ///
-/// **只放 rust-paas 真有实现的东西。** 每个 import 背后都是基座的真实件:
-/// `log` 进 paas-core 的 tracing、`identity` 取自注册进 nacos 的那份服务描述符、
-/// `now-nanos` 是宿主单调时钟、`lake-summary` 是"能力网关权威决策 →
-/// 网关代理 Data Gateway 有界 summary"的整条正式链路(paas-issues#149,
-/// 2026-10-30 随切片 1-3 落地)。
-///
-/// 不写 kv / files / capability / audit 那一类接口 —— 声明了但背后是空壳,
-/// 插件作者会照着 WIT 写代码,然后在运行期拿到一个永远失败的调用。
-/// 世界里少一个 import 随时能加,多一个撒谎的 import 要等出事才发现。
-///
-/// 裁决(2026-09-06):基础 `world plugin` 只放有真实基座实现的受控 import。运行时
-/// `linker_full` 虽已真实实现 `wasi:http`、`wasi:config`、`wasi:keyvalue`、
-/// `wasi:tls`,但它们按授权选择性接入,故意不在基础 `world plugin` 声明,不是遗漏。
-///
-/// 重开(2026-11-17,Owner 在 svc-plugin-registry#15 同意):插件生态对外开放,
-/// 组织之外的作者可按本文件开发并经插件市场安装。原「只对内」的限制取消;
-/// 基础 `world plugin` 的 import 范围、插件只能使用清单里声明的能力、跨企业隔离均不因此放宽。
-/// 市场路由登记见 plugin-market.v1.yaml,该文件为 contract_only,不证明已上线。
-///
-/// 拆世界开放(2026-11-27,Owner + root 在 paas-issues#308 缺口 #3 正式拍板):
-/// 逐字保留无状态基础 `world plugin` 不变,新增 opt-in 的 `world plugin-keyvalue`
-/// 以显式接入受控外部 WASI 接口 `wasi:keyvalue/store@0.2.0-draft`(依赖定义见
-/// `contracts/plugin/v1/deps/keyvalue/store.wit`,由 PG18
-/// `platform_plugin_data.plugin_document` + FORCE RLS 承接)。
-/// 未获 `grants.keyvalue == true` 授权时(含 dev-preview,见
-/// `plugin-runtime-dev-preview-invoke.v1.yaml` 的 `forbidden_dependencies: [lake, pg_keyvalue, ...]`),
-/// 运行时在链接期按名拒斥 `world plugin-keyvalue` 组件。
-/// 注:Slice 3.1 开放 WIT/本体/Runtime 契约;DEV 已安装插件在线授 `grants.keyvalue=true`
-/// 须待 Slice 3.2 持久化 WASI Grant Policy CAS 落库生效。
+/// 只列平台真实已实现的能力。`log` 写结构化日志、`identity` 返回宿主身份、
+/// `now-nanos` 是宿主单调时钟、`lake-summary` 是受管数据湖的有界只读汇总查询
+/// (先经能力网关鉴权决策,允许后才代理查询,拒绝发生在读数据之前)。
 interface host {
     /// 结构化日志。level 取 trace|debug|info|warn|error,其余按 info 处理。
     log: func(level: string, message: string);
@@ -61,7 +29,7 @@ interface host {
     /// WASI 的 wasi:clocks 也能拿到,但那要整个世界都接上;这里只要一个数。
     now-nanos: func() -> u64;
 
-    /// 受管数据湖有界汇总查询(paas-issues#149)。背后是真实链路:
+    /// 受管数据湖有界汇总查询。背后是真实链路:
     /// 宿主先向能力网关取 analytics.lake.read.v1 的权威决策,允许后才由
     /// 能力网关代理 Data Gateway 的有界 summary 并把结果带回。
     /// projection 为注册投影名(1..=128,不含 '/'、'%'),固定值 "ai-usage"
@@ -88,12 +56,13 @@ world plugin {
     export describe: func() -> string;
 }
 
-/// 可选租户隔离 KV 存储世界(paas-issues#308 缺口 #3 Slice 3.1,2026-11-27 拍板)。
+/// 可选租户隔离 KV 存储世界。
 ///
 /// 面向显式声明需要 `wasi:keyvalue/store@0.2.0-draft` 的后端 Wasm 插件;
-/// 既有无状态插件继续使用 `world plugin`(零破坏)。
-/// `grants.keyvalue == false`(含 dev-preview)时运行时在链接期按名拒斥本世界组件;
-/// 仅当 `grants.keyvalue == true` 且 `pg_keyvalue` 就绪时挂载 `pg_store`。
+/// 无状态插件继续使用 `world plugin`。仅在清单声明对应权限并获平台授权、
+/// 且键值后端就绪时才挂载;未授权时宿主在装载期按名拒绝本世界组件。
+/// 注意:授权策略的持久化生效依赖平台侧尚未完全落地的环节,当前以本地宿主
+/// `--grant-keyvalue` 模拟授权开发测试为准(见第 4 章的确切边界)。
 world plugin-keyvalue {
     import host;
     import wasi:keyvalue/store@0.2.0-draft;

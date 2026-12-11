@@ -13,7 +13,7 @@ resolver = "2"
 name = "sdk_rust_wasm_plugin"
 path = "src/lib.rs"
 
-# 本地模拟宿主的开发者入口（svc-plugin-registry#15 第9步①）。
+# 本地模拟宿主的开发者入口。
 # 这是 SDK 的第一个可执行件：库只交付类型与校验，宿主逻辑收进库，
 # bin 只做参数解析与打印，保持库可被其他工具复用。
 [[bin]]
@@ -24,13 +24,13 @@ path = "src/bin/paas_plugin_host.rs"
 serde = { version = "1.0", features = ["derive"] }
 serde_yaml = "0.9"
 
-# ── 本地模拟宿主（svc-plugin-registry#15 第9步①）────────────────────────
+# ── 本地模拟宿主 ────────────────────────────────────────
 # 关键:这些只在**宿主(非 wasm32)目标**编译。插件 guest 也是本 crate 的下游
 # (guest/Cargo.toml path 依赖),它被编成 wasm32-wasip2 —— 若 wasmtime 进通用
 # [dependencies],guest 会被迫在 wasm32 上编译整个 wasmtime 链(拽进需要 clang
 # 的 C 依赖,且根本不该跑在插件里)。宿主逻辑本就只在宿主机跑,用 target cfg
 # 把它和 guest 的编译目标隔开,这才是「宿主/插件」两角色的真实边界。
-# 版本与 svc-plugin-runtime 钉同一组,行为镜像才有意义。
+# 版本与平台真实宿主钉同一组,行为镜像才有意义。
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wasmtime = { version = "=48.0.1", features = [
     "winch",
@@ -51,7 +51,7 @@ wit-component = "=0.258.0"
 # 校验的是二进制**实际导出**的形状,不是 wit 文本,这才是与平台一致的判定。
 wit-parser = "=0.258.0"
 # .paasplugin 是 tar.gz。tar 读包内成员、flate2 解码 gzip —— 让本地宿主直接
-# 吃平台上传的同一份包,不必手工解开重排(svc-plugin-registry#15 第9步①根治)。
+# 吃平台上传的同一份包,不必手工解开重排。
 tar = "0.4"
 flate2 = "1"
 anyhow = "1"

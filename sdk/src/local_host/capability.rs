@@ -11,7 +11,7 @@ use super::fixtures::FixtureStore;
 use super::options::LakeMode;
 
 /// `analytics.lake.read.v1` —— 调 lake-summary 前要先过的能力决策。
-/// 与 svc-plugin-runtime `capability.rs` 的 `lake_read()` 逐字一致。
+/// 与平台真实宿主 `lake_read()` 的行为逐字一致。
 pub const LAKE_READ_CAPABILITY: &str = "analytics.lake.read.v1";
 /// 固定投影名。runtime `PLUGIN_LAKE_AI_USAGE_PROJECTION`。
 /// fixture 目录按这个名放 `ai-usage.json` 即对应平台「AI 用量汇总」投影。
@@ -25,7 +25,7 @@ const _: &str = AI_USAGE_PROJECTION;
 /// 一次调用期间挂在 store 上的上下文。字段对齐 runtime 的 `Ctx`,
 /// 只留本地宿主真正接的那些。
 pub struct LocalCtx {
-    /// `host.identity` 直接返回它。本地是一个开发宿主身份,不是 nacos 注册件。
+    /// `host.identity` 直接返回它。本地是一个开发宿主身份,不是线上注册件。
     pub identity: Arc<String>,
     /// `host.now-nanos` 的基准。用单调时钟,插件量到的耗时不受墙钟跳变影响。
     pub clock: Instant,

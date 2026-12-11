@@ -1,9 +1,9 @@
 # 本地模拟宿主（Local Plugin Host）
 
-> svc-plugin-registry#15 第 9 步①。面向**外部插件开发者**：不连平台、不部署，
+> 面向**外部插件开发者**：不连平台、不部署，
 > 在你自己的机器上把 wasm 插件跑起来，验证插件逻辑能不能被真实宿主接受。
 
-`paas-plugin-host` 是 `svc-plugin-runtime`（平台真实宿主）的**行为镜像**——
+`paas-plugin-host` 是平台真实宿主的**行为镜像**——
 同一个 wasmtime 48、同一组 WIT 世界、同一条装载管线、同一套授权边界。它不是
 另一套宿主，也不发明新接口。插件在本地能跑通，到平台侧的装载语义是一致的。
 
@@ -118,7 +118,7 @@ fixture 布局：`<fixture-root>/lake-summary/<projection>.json`，例如
 
 ## 参考实现
 
-- 宿主逻辑：`src/local_host/`（每一处注释标注对应 `svc-plugin-runtime/src/runtime.rs` 的行）
+- 宿主逻辑：`src/local_host/`（每一处行为对应平台真实宿主的装载管线）
 - CLI：`src/bin/paas_plugin_host.rs`
 - 单元测试：`tests/local_host.rs`（授权决策层）
 - 示例组件：`guest/`（lifecycle demo，可 `cargo build --release --manifest-path guest/Cargo.toml --target wasm32-wasip2` 编出 wasm 后喂给宿主）

@@ -1,4 +1,4 @@
-//! `paas-plugin-host` —— 本地模拟宿主的开发者入口(svc-plugin-registry#15 第9步①)。
+//! `paas-plugin-host` —— 本地模拟宿主的开发者入口。
 //!
 //! 这个 bin 只做参数解析与打印;宿主逻辑全在库的 `local_host` 模块,保持库可被
 //! 其他工具复用。开发者在插件工程目录里:

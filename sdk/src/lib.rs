@@ -32,7 +32,7 @@ pub const SDK_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const WIT_PACKAGE: &str = "paas:plugin@0.1.0";
 /// Canonical base world inside [`WIT_PACKAGE`].
 pub const WIT_WORLD: &str = "plugin";
-/// Canonical opt-in keyvalue world inside [`WIT_PACKAGE`] (`paas-issues#308` Gap #3).
+/// Canonical opt-in keyvalue world inside [`WIT_PACKAGE`].
 pub const WIT_WORLD_KEYVALUE: &str = "plugin-keyvalue";
 /// Canonical WIT worlds admitted by `paas.plugin-manifest.v1`.
 pub const ALLOWED_WIT_WORLDS: &[&str] = &[WIT_WORLD, WIT_WORLD_KEYVALUE];

@@ -54,7 +54,7 @@ paas-plugin-host run      --package ./dist   # 调一次 run(),看输出与日�
 
 ## 本地宿主是什么、不是什么
 
-`paas-plugin-host` 是平台真实宿主（svc-plugin-runtime）的**行为镜像**：同一个 wasmtime 48、同一组 WIT 世界、同一条装载管线、同一套授权边界。
+`paas-plugin-host` 是平台真实宿主的**行为镜像**：同一个 wasmtime 48、同一组 WIT 世界、同一条装载管线、同一套授权边界。
 
 - **是**：验证你的插件能否被 wasmtime 装载、授权 import 形状是否正确、`run`/`describe` 进出与错误语义是否对。
 - **不是**：不模拟签名验证、上架审核、跨企业隔离、真实数据。那些在平台侧（开发沙箱）。
