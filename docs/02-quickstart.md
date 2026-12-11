@@ -1,4 +1,4 @@
-# 02 · 快速开始：从零到本地跑通第一个插件
+# 02 · 快速开始：从零到在本地跑起第一个插件
 
 > 🚀 **不想装 Rust / git？** 走云端发版路径（GitHub Actions 替你编译，纯网页操作）→ 看本仓 **[`template/` 图形化发版指南](../template/README.md)**，每一步点哪里都写清楚了。
 >
@@ -96,7 +96,7 @@ my-plugin/
 
 1. 用 `wit_bindgen::generate!` 按 `wit/plugin.wit` 生成绑定，让 Rust 代码能实现 `plugin` 世界要求的两个导出：`run` 和 `describe`。
 2. `run(input)` 是**主入口**：收到一串字节（通常 JSON），解析出 `op` 字段，按操作分发——`echo` 回显、`add` 算加法、`host` 调用全部宿主 import。
-3. `describe()` 返回自述：插件名、版本、支持哪些操作。平台装载时调它，**不必信任上传者填的元数据，组件自己说它是谁**。
+3. `describe()` 返回插件自己报出的信息：插件名、版本、支持哪些操作。平台装载时调它，**不必信任上传者填的元数据，组件自己说它是谁**。
 
 关键的一段（已简注）：
 
@@ -161,7 +161,7 @@ Windows:     target\release\paas-plugin-host.exe
 macOS/Linux: target/release/paas-plugin-host
 ```
 
-## 6. 打包并过三关
+## 6. 打包并做三项检查
 
 本地宿主加载的是**和平台同一份 `.paasplugin` 包**，也能直接加载一个解开的目录。先用最快的方式——把产物整理成一个目录验证：
 
@@ -171,17 +171,17 @@ pkg/
 └── plugin.wasm             就是第 4 步编出的那个 .wasm,改名为 plugin.wasm
 ```
 
-然后跑三关（以 Windows 为例，Unix 去掉 `.exe`、用 `/`）：
+然后依次做三项检查（以 Windows 为例，Unix 去掉 `.exe`、用 `/`）：
 
-**第一关 `check`——平台认不认这个包：**
+**第一项检查 `check`——平台认不认这个包：**
 
 ```powershell
 target\release\paas-plugin-host.exe check --package .\pkg
 ```
 
-成功会打印 sha256、大小、授权情况。**这关不过，上传平台一定被拒**——常见原因：wasm 不是组件、清单字段不对、`run`/`describe` 签名不符。
+成功会打印 sha256、大小、授权情况。**这项检查不过，上传平台一定被拒**——常见原因：wasm 不是组件、清单字段不对、`run`/`describe` 签名不符。
 
-**第二关 `describe`——自述接线对不对：**
+**第二项检查 `describe`——插件能否正确报出自己的信息：**
 
 ```powershell
 target\release\paas-plugin-host.exe describe --package .\pkg
@@ -193,9 +193,9 @@ target\release\paas-plugin-host.exe describe --package .\pkg
 {"name":"hello-paas-plugin","version":"0.1.0","world":"paas:plugin/plugin@0.1.0","ops":{"echo":"...","add":"...","host":"..."}}
 ```
 
-**第三关 `run`——真调一次逻辑：**
+**第三项检查 `run`——真调一次逻辑：**
 
-Windows 下建议把输入存成文件再喂（避免 PowerShell 吃掉引号）。新建 `input.json`：
+Windows 下建议把输入存到文件再读入（避免 PowerShell 吃掉引号）。新建 `input.json`：
 
 ```json
 {"op":"add","a":40,"b":2}
@@ -205,7 +205,7 @@ Windows 下建议把输入存成文件再喂（避免 PowerShell 吃掉引号）
 type input.json | target\release\paas-plugin-host.exe run --package .\pkg
 ```
 
-成功会打印插件返回，末尾带燃料和耗时：
+成功会打印插件返回，末尾附一行本次运行的资源消耗和耗时（`fuel_used` 是运行时计算资源消耗计数、`wall_micros` 是实际耗时微秒数，一般用不到，知道即可）：
 
 ```text
 {"op":"add","plugin":"hello-paas-plugin","result":{"a":40,"b":2,"sum":42},"elapsed_nanos":...}
@@ -224,17 +224,17 @@ fuel_used=... wall_micros=...
 
 ## 7. 把 `add` 换成你自己的逻辑
 
-到这里你已经跑通了模板。现在改 `src/lib.rs`，比如加一个 `upper` 操作把字符串转大写：
+到这里你已经把模板跑起来了。现在改 `src/lib.rs`，比如加一个 `upper` 操作把字符串转大写：
 
 ```rust
 "upper" => serde_json::json!({ "upper": req.payload.as_str().unwrap_or("").to_uppercase() }),
 ```
 
-重新 `cargo build --release --target wasm32-wasip2`，把新的 wasm 拷进 `pkg/plugin.wasm`，再跑第三关验证。**这就是开发循环**：改代码 → 编译 → 本地宿主验证。
+重新 `cargo build --release --target wasm32-wasip2`，把新的 wasm 拷进 `pkg/plugin.wasm`，再跑一次 `run` 验证。**这就是开发循环**：改代码 → 编译 → 本地宿主验证。
 
 ## 8. 你已经到哪一步了
 
-✅ 本地三关都过，说明**插件本身是对的**：格式平台认、接口接线对、授权边界对、逻辑输出对。
+✅ 三项检查都过，说明**插件本身是对的**：格式平台认、`run`/`describe` 两个接口实现正确、授权边界对、逻辑输出对。
 
 接下来才是「上线流程」：
 

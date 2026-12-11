@@ -69,7 +69,7 @@ lake-summary: func(projection: string, date-from: string, date-to: string) -> re
 | `projection` | 注册投影名，1～128 字符，不含 `/`、`%`。固定值 `"ai-usage"` 表示 AI 用量汇总 |
 | `date-from` / `date-to` | 日期范围，`YYYY-MM-DD` |
 
-- **成功**：返回有界聚合结果的 JSON 文本。宿主**不解释**这段内容（和 `run` 的裸载荷哲学一致），你自己解析。
+- **成功**：返回有界聚合结果的 JSON 文本。宿主**不解释**这段内容（和 `run` 一样，输入输出都是未加工的原样字节，由你自己解析）。
 - **失败**：返回人可读的错误字符串。注意——**拒绝发生在读湖之前**，越权或输入越界根本不会碰到数据。
 
 ### 3.2 在清单里声明
@@ -100,11 +100,11 @@ lake-summary: func(projection: string, date-from: string, date-to: string) -> re
 
 - **运行时自己不持有数据网关权限**。每次调用前都现场取一次授权决策，**绝不缓存**——拒绝了就连数据网关都碰不到。
 - 授权绑定在「企业 + 站点 + 插件 + 安装实例」上，所以**租户隔离是天然的**：你只能看到自己企业被授权的那部分汇总数据，看不到别的企业的。
-- 空结果或被降级的结果**不会被伪造**——要么真数据，要么明确报错。
+- 空结果或部分内容缺失的结果**不会被伪造**——要么是真数据，要么明确报错。
 
 ### 3.4 本地怎么测
 
-本地宿主默认对 lake **fail-closed**（和平台没接线时行为一致）：直接调会拿到 `lake summary unavailable: no lake authority wired`。要用你自己的测试数据应答，准备一个 fixture 目录，按 `lake-summary/<投影名>.json` 的路径规则放数据文件：
+本地宿主默认**拒绝** lake 查询（和平台未配置该能力时行为一致）：直接调会拿到 `lake summary unavailable: no lake authority wired`。要用你自己的测试数据应答，准备一个 fixture 目录，按 `lake-summary/<投影名>.json` 的路径规则放数据文件：
 
 ```powershell
 paas-plugin-host run --package ./dist/plg_my_plugin-0.1.0.paasplugin --lake-fixture ./mydata
@@ -184,4 +184,4 @@ paas-plugin-host run --package ./dist/plg_my_plugin-0.1.0.paasplugin --grant-key
 - **宿主 import 返回的 `result` 错误**（人可读字符串）：如 lake 的「未授权 / 依赖不可用 / 输入越界」。这些发生在插件内部，由你决定如何处理（重试、降级、报错给调用方）。
 - **平台接口返回的结构化错误码**（上传、预检、安装等阶段）：如 `tenant_admin_required`、`wasm_not_component`、`signature_invalid`、`capability 越权`。完整列表见[第 9 章 FAQ](09-faq.md)和[第 6 章](06-publish-and-install.md)。
 
-排障的入口永远是：先看插件日志（`host.log`），再按 request_id 查平台侧调用记录。[第 7 章](07-debugging.md)有完整的本地三关排查法。
+排查问题永远从这里入手：先看插件日志（`host.log`），再按 request_id 查平台侧调用记录。[第 7 章](07-debugging.md)有完整的本地三项检查排查法。

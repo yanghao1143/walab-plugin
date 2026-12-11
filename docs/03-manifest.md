@@ -4,7 +4,7 @@
 
 本章按后端 Wasm 插件（`backend-wasm-plugin`）这条主路径，逐个字段讲清楚「填什么、有什么规矩、填错会怎样」。
 
-> 唯一真源是平台的契约 schema `paas.plugin-manifest.v1`。本章是它的「人话版」；两者冲突时以 schema 为准。
+> 平台只认契约 schema `paas.plugin-manifest.v1` 这一份权威定义。本章是它的「人话版」；两者冲突时以 schema 为准。
 
 ## 1. 一个最小可用的清单
 

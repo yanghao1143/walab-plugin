@@ -46,7 +46,7 @@ cargo build --release --target wasm32-wasip2
 
 产物：`plugin/target/wasm32-wasip2/release/kv_notes_plugin.wasm`（已验证是组件：头部第 7 字节 `01`）。
 
-## 本地验证三关
+## 本地验证：三项检查
 
 把产物整理成一个目录（`plugin-manifest.json` + 改名后的 `plugin.wasm`），或用打包好的 `.paasplugin`。关键是**键值存储默认不授权**，必须加 `--grant-keyvalue` 模拟平台已授权：
 
@@ -54,7 +54,7 @@ cargo build --release --target wasm32-wasip2
 # 第一关:平台认不认(注意要加 --grant-keyvalue,否则 import 了 keyvalue 的组件在链接期被拒)
 paas-plugin-host check --package ./pkg --grant-keyvalue
 
-# 第二关:自述接线
+# 第二项检查:插件能否正确报出自己的信息(describe)
 paas-plugin-host describe --package ./pkg --grant-keyvalue
 ```
 
@@ -64,10 +64,10 @@ paas-plugin-host describe --package ./pkg --grant-keyvalue
 {"name":"kv-notes-plugin","version":"0.1.0","world":"paas:plugin/plugin-keyvalue@0.1.0","ops":{"add":"...","get":"...","list":"...","delete":"..."},"capabilities":["plugin.runtime.keyvalue.v1"],"config":["store_bucket","max_note_len"]}
 ```
 
-第三关 `run` 真调一次：
+第三项检查 `run` 真调一次：
 
 ```powershell
-# 写一条便签(Windows 用文件喂输入避免引号被吃掉)
+# 写一条便签(Windows 用文件读入输入避免引号被吃掉)
 type input-add.json | paas-plugin-host run --package ./pkg --grant-keyvalue
 ```
 
@@ -81,7 +81,7 @@ type input-add.json | paas-plugin-host run --package ./pkg --grant-keyvalue
 
 ### 负对照：不授权就被拒
 
-不加 `--grant-keyvalue` 再跑 `check` 或 `run`，组件会在**链接期/实例化时被拒**——这正是平台的能力闸门语义：用了没授权的 keyvalue，连跑的机会都没有。
+不加 `--grant-keyvalue` 再跑 `check` 或 `run`，组件会在**链接期/实例化时被拒**——这正是平台的权限拦截语义：用了没授权的 keyvalue，连跑的机会都没有。
 
 ```powershell
 paas-plugin-host check --package ./pkg

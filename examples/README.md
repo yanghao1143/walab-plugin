@@ -13,7 +13,7 @@
 ## 怎么用这些示例
 
 1. 进入示例的 `plugin/` 目录，按它的 README 编译：`cargo build --release --target wasm32-wasip2`。
-2. 用本地宿主验证三关（`check` / `describe` / `run`），数据读写类示例要加 `--grant-keyvalue`。
+2. 用本地宿主做三项检查（`check` / `describe` / `run`），数据读写类示例要加 `--grant-keyvalue`。
 3. 照[第 5 章](../docs/05-packaging-and-signing.md)打包签名，[第 6 章](../docs/06-publish-and-install.md)上传安装。
 
 每个示例的 README 都写清了前置、编译命令、本地验证输入和预期输出。

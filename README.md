@@ -14,7 +14,7 @@
 | 章节 | 内容 |
 |---|---|
 | [docs/01-overview.md](docs/01-overview.md) | 插件是什么、能做什么、运行在哪里（后端 Wasm 组件）、生命周期 |
-| [docs/02-quickstart.md](docs/02-quickstart.md) | 从零写出第一个插件：建仓、写代码、本地跑通、打包（约 30 分钟） |
+| [docs/02-quickstart.md](docs/02-quickstart.md) | 从零写出第一个插件：建仓、写代码、在本地跑起来、打包（约 30 分钟） |
 | [docs/03-manifest.md](docs/03-manifest.md) | 插件清单 `plugin-manifest.json`（`paas.plugin-manifest.v1`）全部字段 |
 | [docs/04-platform-capabilities.md](docs/04-platform-capabilities.md) | 怎么用平台能力：日志、身份、时钟、数据湖汇总、键值存储、身份与租户上下文。插件**不直连**任何中间件，一律经平台网关和数据网关，并按清单里声明的权限放行 |
 | [docs/05-packaging-and-signing.md](docs/05-packaging-and-signing.md) | 把清单和 Wasm 组件打成私有包、签名并核对摘要 |
