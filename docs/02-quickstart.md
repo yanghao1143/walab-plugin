@@ -42,7 +42,7 @@
    rustup target add wasm32-wasip2
    ```
 
-> 不需要装 Python 来跑本章（打包签名时才用，见[第 5 章](05-packaging-and-signing.md)）。
+> 不需要装 Python 来跑本章。签名在插件市场网页上就能完成，只有走命令行/CI 离线签名才偶尔用到 Python（见[第 5 章](05-packaging-and-signing.md)）。
 
 ## 1. 克隆本仓，拿到模板和 SDK
 

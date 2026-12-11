@@ -22,7 +22,7 @@
 |---|---|---|
 | `signature.state = present_unverified` | 签名格式正确但作者公钥未登记 | **不是错误**。开放作者公钥登记后才会变 `verified` |
 | `signature_invalid` / 验签失败 | 签名对不上：包被改、用错私钥、或 content_digest 不匹配 | 重新走[第 5 章](05-packaging-and-signing.md)签名流程，确认用同一把私钥、签名是对内容指纹算的 |
-| `signing_key_unknown` | 平台不认识你声明的 `key_id` / 公钥 | 先把作者公钥登记到平台 |
+| `signing_key_unknown` | 平台不认识你声明的 `key_id` / 公钥 | 在插件市场「我的插件 → 签名密钥」生成并登记密钥（网页生成时公钥会自动登记）；确认签名用的 `key_id` 和列表里那把一致 |
 | 地址安装被拒，提示 commit / 锁死 | 安装地址没锁到完整 40 位 commit | 把地址改成 `…#<完整40位commit>`，别用分支名或标签 |
 | 提示来源不可信 / 不在白名单 | git 主机不在平台可信来源名单 | 用 GitHub / Gitee 公开仓，或确认你的自建 git 主机已被平台配置为可信 |
 

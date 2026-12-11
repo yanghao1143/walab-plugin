@@ -358,25 +358,13 @@ GitHub 网页版可以直接创建 Release，创建时会顺带打 tag：
 
 无签名包平台默认**拒绝**安装（错误 `signature_absent`）。签名就是证明"这个包确实是你发的，没被篡改"。
 
-### 方式 A：让 GitHub 替你签（推荐，密钥不进本地仓库）
+> **密钥统一在平台网页生成，不用装 Python。** 进 WALAB 插件市场 →「我的插件」→「签名密钥」→「生成并登记签名密钥」，填个密钥标识点「生成密钥对」——浏览器会在你本地生成一对密钥、把**公钥**登记到你账号，并**自动下载私钥备份**。这份私钥文件只下载得到一次，务必收好、别传进 git。下面两种方式都用这份下载的私钥。
 
-**鼠标 + 少量命令操作：**
+### 方式 A：让 GitHub 替你签（推荐，私钥存 GitHub Secrets）
 
-1. **生成密钥对**（这一步需要在本地跑一次 Python，只做一次）：
+**全程鼠标操作为主：**
 
-   如果你电脑有 Python（没有就去 https://www.python.org/downloads/ 装一个）：
-
-   ```bash
-   pip install cryptography
-   # 克隆或下载你的仓库到本地，进入仓库目录，然后：
-   python scripts/paasplugin.py keygen
-   ```
-
-   运行后当前目录会出现两个文件：
-   - `author-private-key.b64` —— **私钥，保密！**
-   - `author-public-key.b64` —— 公钥
-
-   用记事本打开这两个文件，里面各是一串 base64 字符。
+1. **拿到私钥**：按上面说的在平台网页生成密钥，浏览器会下载私钥文件。用记事本打开它，里面是 base64 文本（如果下载的是 `.pem` 格式，需转成单行 base64——不确定就问平台运营要转换方法）。
 
 2. **把私钥存进 GitHub 仓库的 Secrets**（鼠标操作）：
 
@@ -386,22 +374,22 @@ GitHub 网页版可以直接创建 Release，创建时会顺带打 tag：
    4. 点绿色按钮 **"New repository secret"**。
    5. 填：
       - **Name**：`PLUGIN_SIGNING_KEY_B64`（必须一字不差）
-      - **Secret**：把 `author-private-key.b64` 文件里的**整串内容**粘贴进去
+      - **Secret**：把私钥文件里的**整串内容**粘贴进去
    6. 点 **"Add secret"**。
 
-3. **把公钥登记到 WALAB 平台**：在 WALAB 的"作者中心"登记公钥（`author-public-key.b64` 的内容）。界面入口随平台版本上线，找平台运营协助。
+3. **重新发一个版本**：回到第 5 步，把版本号+1（比如 `v0.1.1`），重新推 tag / 发 Release。这次 CI 检测到密钥存在，会自动产出**带签名**的包。
 
-4. **删掉本地私钥文件**：`author-private-key.b64` 不要提交进 git（`.gitignore` 已经帮你排除了，但自己注意别手动 Add）。私钥只在 GitHub Secrets 里存一份就够。
+### 方式 B：本地签完再传上去（要装 Python）
 
-5. **重新发一个版本**：回到第 5 步，把版本号+1（比如 `v0.1.1`），重新推 tag / 发 Release。这次 CI 检测到密钥存在，会自动产出**带签名**的包。
-
-### 方式 B：本地签完再传上去
+只有你想在自己电脑上签名才走这条，需要装 Python。私钥同样**用平台网页下载的那份**（别再本地 keygen，否则公钥没登记、还得多一步手动登记）：
 
 ```bash
-python scripts/paasplugin.py keygen
+# 把网页下载的私钥放成本仓库 scripts/ 期望的位置后:
 bash scripts/build-plugin.sh --sign author-key-1 --version 0.1.0
 # 产物在 dist/ 里，你自己传到任何能公开访问的直链（对象存储 / release asset）
 ```
+
+`author-key-1` 换成你在平台网页生成密钥时填的那个密钥标识。
 
 ---
 
@@ -576,17 +564,11 @@ A：行。模板附了 `.workflow/build.yml`（Gitee Go 配置）。推到 Gitee
 
 **Gitee 路径的签名配置**（和 GitHub 一样推荐做）：
 
-1. 本地生成密钥对（只做一次）：
-   ```bash
-   pip install cryptography
-   python scripts/paasplugin.py keygen
-   ```
-   得到 `author-private-key.b64`（私钥）和 `author-public-key.b64`（公钥）。
+1. **拿到私钥**：密钥统一在平台网页生成——WALAB 插件市场 →「我的插件」→「签名密钥」→「生成并登记签名密钥」，浏览器会在本地生成密钥对、登记公钥、并自动下载私钥备份（这份文件只下一次，收好）。
 2. 打开 Gitee 仓库页面 → **管理** → 左侧 **流水线密钥**（或"设置 → CI/CD → 密钥"）→ **新建密钥**：
    - 名称：`PLUGIN_SIGNING_KEY_B64`（一字不差）
-   - 值：粘贴 `author-private-key.b64` 文件里的整串内容
-3. 公钥登记到 WALAB 平台"作者中心"。
-4. 之后推 tag，流水线检测到密钥就会自动产出**带签名**的包；没配置就产无签名包（安装时会被拒，报 `signature_absent`）。
+   - 值：粘贴网页下载的私钥文件里的整串内容
+3. 之后推 tag，流水线检测到密钥就会自动产出**带签名**的包；没配置就产无签名包（安装时会被拒，报 `signature_absent`）。
 
 **Gitee 特有的注意**：Gitee Go 没有 release asset，产物要从流水线下载后自己传到公开直链（对象存储或另一个仓的 raw），再用那个直链 + commit 安装。如果嫌麻烦，用 GitHub 路径（产物自动挂到 Release，直链直接用）。
 
