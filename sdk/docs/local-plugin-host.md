@@ -3,9 +3,9 @@
 > 面向**外部插件开发者**：不连平台、不部署，
 > 在你自己的机器上把 wasm 插件跑起来，验证插件逻辑能不能被真实宿主接受。
 
-`paas-plugin-host` 是平台真实宿主的**行为镜像**——
-同一个 wasmtime 48、同一组 WIT 世界、同一条装载管线、同一套授权边界。它不是
-另一套宿主，也不发明新接口。插件在本地能跑通，到平台侧的装载语义是一致的。
+`paas-plugin-host` 是完全对照平台真实宿主做出来的**行为一致的本地版**——
+同一个 wasmtime 48、同一组 WIT 世界、同一条装载流程、同一套授权边界。它不是
+另一套宿主，也不发明新接口。插件在本地能跑起来，到平台侧的装载行为是一致的。
 
 **它不做什么（边界，先读这条）：** 本地宿主**不**模拟签名验证、上架审核、
 跨企业隔离、真实 lake/AI 用量数据。那些在平台侧。本地只有「插件能不能被
@@ -22,13 +22,13 @@ cargo build --release
 
 ```text
 paas-plugin-host check    --package ./dist   只校验不跑
-paas-plugin-host describe --package ./dist   装载并打印组件自述
+paas-plugin-host describe --package ./dist   装载并打印插件自己报出的信息
 paas-plugin-host run      --package ./dist   调一次 run(),打印输出与日志
 ```
 
 `--package` 指向**平台上传的同一份 `.paasplugin` 包文件**（`.tar.gz`），或一个解开的目录。
 
-宿主吃的就是你准备上传平台的那个包——不用手工解开、不用重命名、不用补 wit 文件：
+宿主加载的就是你准备上传平台的那个包——不用手工解开、不用重命名、不用补 wit 文件：
 
 ```powershell
 paas-plugin-host check --package ./dist/plg_my_plugin-0.1.0.paasplugin
@@ -61,10 +61,10 @@ dist/
 run/describe 签名（从二进制抽，与平台装载期同一判定）、授权 import 形状。退出码
 非 0 即被拒（见下表）。用于快速回答「我这个包平台认不认」。
 
-### describe：组件自述
+### describe：插件自己报出的信息
 
 装载成功后调用组件的 `describe()`，打印插件自报的元数据 JSON。用于确认
-插件的 `describe` 导出接线正确。
+插件的 `describe` 接口实现正确。
 
 ### run：调一次
 
@@ -72,7 +72,7 @@ run/describe 签名（从二进制抽，与平台装载期同一判定）、授�
 输入可经 `--input '<JSON>'` 传入，缺省从 stdin 读。
 
 ```powershell
-# 推荐经文件喂输入,避免 shell 转义/编码破坏 JSON(Windows 尤其):
+# 推荐把输入存到文件里读入,避免 shell 转义/编码破坏 JSON(Windows 尤其):
 type input.json | target\release\paas-plugin-host.exe run --package .\dist
 ```
 
@@ -81,9 +81,9 @@ type input.json | target\release\paas-plugin-host.exe run --package .\dist
 - **`wasi:keyvalue`（plugin-keyvalue 世界）**：缺省**不授**。用了 keyvalue 的
   组件在**链接期就被拒**（instantiate 失败）。要模拟平台已授予，加
   `--grant-keyvalue`。
-- **`host.lake-summary`（analytics.lake.read.v1）**：缺省 **fail-closed**——
+- **`host.lake-summary`（analytics.lake.read.v1）**：缺省**拒绝**——
   插件调用会拿到「lake summary unavailable: no lake authority wired」，
-  与平台未接线时的行为逐字一致。要用本地数据应答，提供 fixture：
+  与平台未配置该能力时的行为逐字一致。要用本地数据应答，提供 fixture：
 
 ```text
 --lake-fixture ./mydata        # 该目录放 fixtures
@@ -103,7 +103,7 @@ fixture 布局：`<fixture-root>/lake-summary/<projection>.json`，例如
 | 3 | invalid package（清单/WIT/wasm 校验失败或形状不符） |
 | 4 | instantiate 失败（含未授权 import 被拒） |
 | 5 | 插件 `run`/`describe` 返回错误或 trap |
-| 6 | fuel/epoch 超限 |
+| 6 | 插件运行超资源/超时被中断（死循环或太耗时） |
 | 7 | 宿主内部错误 |
 
 ## 与平台的差异（有意简化，语义不减）
@@ -121,4 +121,4 @@ fixture 布局：`<fixture-root>/lake-summary/<projection>.json`，例如
 - 宿主逻辑：`src/local_host/`（每一处行为对应平台真实宿主的装载管线）
 - CLI：`src/bin/paas_plugin_host.rs`
 - 单元测试：`tests/local_host.rs`（授权决策层）
-- 示例组件：`guest/`（lifecycle demo，可 `cargo build --release --manifest-path guest/Cargo.toml --target wasm32-wasip2` 编出 wasm 后喂给宿主）
+- 示例组件：`guest/`（lifecycle demo，可 `cargo build --release --manifest-path guest/Cargo.toml --target wasm32-wasip2` 编出 wasm 后交给宿主运行）
