@@ -1,0 +1,14 @@
+# 示例构建产物 / 本地验证中间目录,不提交
+plugin/target/
+target/
+pkg/
+dist/
+
+# 密钥绝不提交
+author-private-key.pem
+author-private-key.b64
+author-public-key.b64
+
+# 系统垃圾
+.DS_Store
+Thumbs.db

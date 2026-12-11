@@ -1,0 +1,28 @@
+{
+  "manifest_schema_version": "paas.plugin-manifest.v1",
+  "plugin_id": "plg_kv_notes_demo",
+  "plugin_type": "backend-wasm-plugin",
+  "version": "0.1.0",
+  "display_name": "键值便签示例插件",
+  "vendor_id": "walab-plugin-dev-examples",
+  "summary": "覆盖键值存储读写、配置项声明与权限声明的完整示例:add/list/get/delete 四个操作",
+  "runtime": {
+    "kind": "wasm-component",
+    "entry": "paas:plugin@0.1.0#plugin.run"
+  },
+  "wit_package": "paas:plugin@0.1.0",
+  "wit_world": "plugin-keyvalue",
+  "capabilities": {
+    "required": ["plugin.runtime.keyvalue.v1"],
+    "optional": []
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "store_bucket": { "type": "string", "title": "键值桶标识(默认插件自有桶)" },
+      "max_note_len": { "type": "number", "title": "单条便签最大长度(字符)" }
+    },
+    "required": [],
+    "additionalProperties": false
+  }
+}
